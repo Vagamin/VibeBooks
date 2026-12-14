@@ -1,0 +1,22 @@
+<Window x:Class="VibeBooks.App.LitResFieldsWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Поля импорта" Style="{StaticResource LibraryWindow}" Width="500" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Отмена" IsCancel="True" MinWidth="88" />
+        <Button Content="Применить" Click="ApplyClick" IsDefault="True" Style="{StaticResource Primary}" Margin="8,0,0,0" />
+      </StackPanel>
+    </Border>
+    <StackPanel Margin="24,20,24,16">
+      <TextBlock Text="Что импортировать" Style="{StaticResource ScreenTitle}" />
+      <TextBlock Text="Выбор применяется ко всем отмеченным книгам. Название, автор, формат и метка «Литрес» входят в базовую карточку. Снятие переключателя не удаляет уже сохранённые данные."
+                 Style="{StaticResource SupportingText}" Margin="0,4,0,12" />
+      <Border Style="{StaticResource InsetPanel}">
+        <UniformGrid x:Name="FieldRows" Columns="2" />
+      </Border>
+    </StackPanel>
+  </DockPanel>
+</Window>

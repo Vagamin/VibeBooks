@@ -1,0 +1,90 @@
+<Window x:Class="VibeBooks.App.StatisticsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Статистика библиотеки" Style="{StaticResource LibraryWindow}"
+        Width="520" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize">
+    <DockPanel>
+      <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+        <Button Content="Закрыть" HorizontalAlignment="Right" MinWidth="96" Style="{StaticResource Primary}" Click="CloseClick" IsDefault="True" IsCancel="True" />
+      </Border>
+
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="24,22,24,20">
+        <!-- Header -->
+        <DockPanel Margin="0,0,0,20">
+          <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" Margin="0,0,14,0">
+            <Path Data="M19,3H5C3.9,3 3,3.9 3,5V19C3,20.1 3.9,21 5,21H19C20.1,21 21,20.1 21,19V5C21,3.9 20.1,3 19,3M9,17H7V10H9V17M13,17H11V7H13V17M17,17H15V13H17V17Z"
+                  Fill="{DynamicResource Accent}" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="True" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+             <TextBlock Text="Обзор коллекции" Style="{StaticResource ScreenTitle}" />
+             <TextBlock Text="Книги, вложения и статусы чтения" Style="{StaticResource SupportingText}" />
+          </StackPanel>
+        </DockPanel>
+
+        <!-- Big stats row -->
+        <UniformGrid Columns="2" Margin="0,0,0,16">
+           <Border Style="{StaticResource SectionCard}" Margin="0,0,6,0">
+            <StackPanel>
+              <TextBlock Text="Всего книг в каталоге" Foreground="{DynamicResource Quiet}" FontSize="12.5" />
+              <TextBlock x:Name="TotalBooksText" Text="0" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource Ink}" Margin="0,4,0,0" />
+            </StackPanel>
+          </Border>
+           <Border Style="{StaticResource SectionCard}" Margin="6,0,0,0">
+            <StackPanel>
+              <TextBlock Text="С прикреплёнными файлами" Foreground="{DynamicResource Quiet}" FontSize="12.5" />
+              <TextBlock x:Name="WithFilesText" Text="0" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource Accent}" Margin="0,4,0,0" />
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+
+        <!-- Status breakdown card -->
+         <Border Style="{StaticResource SectionCard}">
+          <StackPanel>
+            <TextBlock Text="ПО СТАТУСАМ" Style="{StaticResource Section}" Margin="0,0,0,14" />
+
+            <!-- Reading -->
+            <DockPanel Margin="0,0,0,12">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="ReadingCount" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Accent}" />
+                <TextBlock x:Name="ReadingPercent" Text=" (0%)" Foreground="{DynamicResource Quiet}" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="10" Height="10" Fill="{DynamicResource Accent}" Margin="0,0,10,0" />
+                <TextBlock Text="Читаю сейчас" FontSize="13.5" FontWeight="Medium" />
+              </StackPanel>
+            </DockPanel>
+            <ProgressBar x:Name="ReadingBar" Height="6" Margin="0,0,0,16" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" BorderThickness="0" />
+
+            <!-- Planned -->
+            <DockPanel Margin="0,0,0,12">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="PlannedCount" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Star}" />
+                <TextBlock x:Name="PlannedPercent" Text=" (0%)" Foreground="{DynamicResource Quiet}" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="10" Height="10" Fill="{DynamicResource Star}" Margin="0,0,10,0" />
+                <TextBlock Text="В планах" FontSize="13.5" FontWeight="Medium" />
+              </StackPanel>
+            </DockPanel>
+            <ProgressBar x:Name="PlannedBar" Height="6" Margin="0,0,0,16" Foreground="{DynamicResource Star}" Background="{DynamicResource Line}" BorderThickness="0" />
+
+            <!-- Finished -->
+            <DockPanel Margin="0,0,0,12">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="FinishedCount" Text="0" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource Quiet}" />
+                <TextBlock x:Name="FinishedPercent" Text=" (0%)" Foreground="{DynamicResource Quiet}" FontSize="12" VerticalAlignment="Center" Margin="4,0,0,0" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="10" Height="10" Fill="{DynamicResource Quiet}" Margin="0,0,10,0" />
+                <TextBlock Text="Прочитано" FontSize="13.5" FontWeight="Medium" />
+              </StackPanel>
+            </DockPanel>
+            <ProgressBar x:Name="FinishedBar" Height="6" Foreground="{DynamicResource Quiet}" Background="{DynamicResource Line}" BorderThickness="0" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+</Window>

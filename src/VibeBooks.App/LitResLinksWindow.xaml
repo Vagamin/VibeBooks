@@ -1,0 +1,68 @@
+<Window x:Class="VibeBooks.App.LitResLinksWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:ClassModifier="internal"
+        xmlns:local="clr-namespace:VibeBooks.App"
+        Title="Импорт из Литрес" Style="{StaticResource LibraryWindow}"
+        Width="640" Height="490" MinWidth="560" MinHeight="440"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="CloseButton" Content="Закрыть" MinWidth="88" Click="CloseClick" />
+        <Button x:Name="BackButton" Content="К ссылкам" Margin="8,0,0,0" Visibility="Collapsed" Click="BackClick" />
+        <Button x:Name="CheckButton" Content="Проверить ссылки" Style="{StaticResource Primary}" Margin="8,0,0,0" Click="CheckClick" />
+        <Button x:Name="ImportButton" Content="Импортировать выбранные" Style="{StaticResource Primary}" Margin="8,0,0,0"
+                Visibility="Collapsed" Click="ImportClick" />
+      </StackPanel>
+    </Border>
+    <DockPanel Margin="24,20,24,16">
+      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+        <TextBlock Text="Импорт из Литрес" Style="{StaticResource ScreenTitle}" />
+        <TextBlock x:Name="Instructions" Style="{StaticResource SupportingText}" Margin="0,4,0,0" />
+      </StackPanel>
+      <Border x:Name="Toolbar" DockPanel.Dock="Top" Style="{StaticResource InsetPanel}" Margin="0,0,0,12">
+        <Grid>
+          <DockPanel x:Name="LinkActions">
+            <Button DockPanel.Dock="Right" Content="Массовый импорт…" Style="{StaticResource Ghost}" Height="38" Click="BulkClick" />
+            <Button Content="Открыть покупки в браузере" Height="38" HorizontalAlignment="Left" Click="OpenPurchasesClick" />
+          </DockPanel>
+          <DockPanel x:Name="PreviewActions" Visibility="Collapsed">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="FieldsButton" Content="Поля импорта…" Height="38" Margin="0,0,8,0" Click="FieldsClick" />
+              <Button Content="Выбрать все" Height="38" Click="SelectAllClick" />
+              <Button Content="Снять выбор" Height="38" Margin="8,0,0,0" Click="ClearSelectionClick" />
+            </StackPanel>
+            <TextBlock x:Name="SelectionText" Style="{StaticResource SupportingText}" VerticalAlignment="Center" Margin="4,0,8,0" />
+          </DockPanel>
+        </Grid>
+      </Border>
+      <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="64" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+        <TextBlock x:Name="StatusText" Style="{StaticResource SupportingText}" AutomationProperties.LiveSetting="Polite" />
+      </ScrollViewer>
+      <Grid>
+        <TextBox x:Name="Links" AutomationProperties.Name="Ссылки на книги Литрес" AcceptsReturn="True" MaxLength="64000"
+                 TextWrapping="Wrap" VerticalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" TextChanged="LinksChanged" />
+        <Border x:Name="PreviewPanel" Visibility="Collapsed" Style="{StaticResource InsetPanel}">
+          <ListBox x:Name="Preview" AutomationProperties.Name="Карточки для импорта" SelectionMode="Multiple"
+                   SelectionChanged="SelectionChanged" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate><DataTemplate>
+              <DockPanel>
+                <Path DockPanel.Dock="Right" Data="M0,4 L3,7 9,1" Stroke="{DynamicResource Accent}" StrokeThickness="1.7" VerticalAlignment="Center" Margin="12,0,4,0">
+                  <Path.Style><Style TargetType="Path">
+                    <Setter Property="Visibility" Value="Hidden" />
+                    <Style.Triggers><DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                  </Style></Path.Style>
+                </Path>
+                <StackPanel>
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Authors}" Style="{StaticResource SupportingText}" />
+                </StackPanel>
+              </DockPanel>
+            </DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <local:LitResImportSummary x:Name="Summary" Visibility="Collapsed" />
+      </Grid>
+    </DockPanel>
+  </DockPanel>
+</Window>

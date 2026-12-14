@@ -1,0 +1,26 @@
+<UserControl x:Class="VibeBooks.App.LitResImportSummary"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:ClassModifier="internal">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Border Style="{StaticResource SectionCard}" VerticalAlignment="Top">
+      <StackPanel>
+        <DockPanel Margin="0,0,0,14">
+          <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="10" Background="{DynamicResource AccentSoft}" Margin="0,0,12,0" VerticalAlignment="Top">
+            <Path Data="M0,6 L5,11 15,1" Stroke="{DynamicResource Accent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel>
+            <TextBlock Text="Импорт завершён" Style="{StaticResource ScreenTitle}" />
+            <TextBlock x:Name="Caption" Style="{StaticResource SupportingText}" />
+          </StackPanel>
+        </DockPanel>
+        <UniformGrid Columns="4">
+          <Border Style="{StaticResource InsetPanel}" Background="{DynamicResource Bg}" Margin="0,0,6,0"><StackPanel><TextBlock x:Name="Added" FontSize="22" FontWeight="SemiBold" /><TextBlock Text="Добавлено" Style="{StaticResource SupportingText}" /></StackPanel></Border>
+          <Border Style="{StaticResource InsetPanel}" Background="{DynamicResource Bg}" Margin="0,0,6,0"><StackPanel><TextBlock x:Name="Linked" FontSize="22" FontWeight="SemiBold" /><TextBlock Text="Связано" Style="{StaticResource SupportingText}" /></StackPanel></Border>
+          <Border Style="{StaticResource InsetPanel}" Background="{DynamicResource Bg}" Margin="0,0,6,0"><StackPanel><TextBlock x:Name="Unchanged" FontSize="22" FontWeight="SemiBold" /><TextBlock Text="Без изменений" Style="{StaticResource SupportingText}" /></StackPanel></Border>
+          <Border Style="{StaticResource InsetPanel}" Background="{DynamicResource AccentSoft}"><StackPanel><TextBlock x:Name="CoversSaved" FontSize="22" FontWeight="SemiBold" /><TextBlock Text="Обложек сохранено" Style="{StaticResource SupportingText}" /></StackPanel></Border>
+        </UniformGrid>
+        <TextBlock x:Name="Details" Style="{StaticResource SupportingText}" Margin="0,12,0,0" />
+      </StackPanel>
+    </Border>
+  </ScrollViewer>
+</UserControl>

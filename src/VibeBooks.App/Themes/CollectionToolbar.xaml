@@ -1,0 +1,168 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style x:Key="InsetPanel" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="8" />
+  </Style>
+  <Style x:Key="SectionCard" TargetType="Border" BasedOn="{StaticResource InsetPanel}">
+    <Setter Property="Padding" Value="16" />
+  </Style>
+  <Style x:Key="DialogFooter" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="24,14" />
+  </Style>
+  <Style x:Key="ScreenTitle" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style x:Key="SupportingText" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="LineHeight" Value="19" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style x:Key="CollectionFilterOption" TargetType="ComboBoxItem">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBoxItem">
+          <Border x:Name="Option" CornerRadius="7" Background="Transparent" Padding="10,5">
+            <DockPanel>
+              <Path x:Name="Check" DockPanel.Dock="Right" Data="M0,4 L3,7 9,1" Stroke="{DynamicResource Accent}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Hidden" />
+              <ContentPresenter VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Option" Property="Background" Value="{DynamicResource AccentSoft}" />
+              <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+              <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions><Condition Property="IsSelected" Value="False" /><Condition Property="IsHighlighted" Value="True" /></MultiTrigger.Conditions>
+              <Setter TargetName="Option" Property="Background" Value="{DynamicResource Hover}" />
+            </MultiTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="CollectionFilter" TargetType="ComboBox">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="Height" Value="38" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MaxDropDownHeight" Value="300" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource CollectionFilterOption}" />
+    <Setter Property="ItemTemplate">
+      <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" /></DataTemplate></Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBox">
+          <Grid>
+            <ToggleButton x:Name="Toggle" Focusable="False" Cursor="Hand" ClickMode="Press"
+                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+              <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="Face" CornerRadius="8" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" />
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate></ToggleButton.Template>
+            </ToggleButton>
+            <Border x:Name="Outline" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False" />
+            <DockPanel Margin="11,0" IsHitTestVisible="False">
+              <Path DockPanel.Dock="Right" x:Name="Chevron" Data="M1,2 L5,6 9,2" Stroke="{DynamicResource Quiet}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="8,0,0,0" />
+              <ContentPresenter VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" />
+            </DockPanel>
+            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" VerticalOffset="5" AllowsTransparency="True">
+              <Border Width="{TemplateBinding ActualWidth}" MinWidth="210" MaxHeight="{TemplateBinding MaxDropDownHeight}" CornerRadius="11"
+                      Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="5">
+                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter /></ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Accent}" />
+              <Setter TargetName="Chevron" Property="Data" Value="M1,6 L5,2 9,6" />
+              <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource Accent}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="OptionSwitch" TargetType="CheckBox">
+    <Style.Resources>
+      <ScaleTransform x:Key="OptionSwitchTrackScale" ScaleX="1" ScaleY="1" />
+    </Style.Resources>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Padding" Value="7,5" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+      <Border x:Name="Face" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+        <DockPanel>
+          <Border x:Name="Track" DockPanel.Dock="Left" Width="34" Height="20" CornerRadius="10" Background="{DynamicResource Bg}"
+                  BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center"
+                  LayoutTransform="{DynamicResource OptionSwitchTrackScale}">
+            <Ellipse x:Name="Thumb" Width="12" Height="12" Fill="{DynamicResource Quiet}" HorizontalAlignment="Left" Margin="3,0" />
+          </Border>
+          <ContentPresenter VerticalAlignment="Center" Margin="10,0,0,0" />
+        </DockPanel>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
+        <Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentSoft}" />
+          <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}" />
+          <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource Accent}" />
+          <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+        </Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.55" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
+  <Style x:Key="CollectionOptionSwitch" TargetType="CheckBox" BasedOn="{StaticResource OptionSwitch}">
+    <Style.Resources>
+      <ScaleTransform x:Key="OptionSwitchTrackScale" ScaleX="1.3" ScaleY="1.3" />
+    </Style.Resources>
+    <Setter Property="Height" Value="38" />
+    <Setter Property="Padding" Value="5,5" />
+  </Style>
+
+  <Style x:Key="CollectionViewSegment" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource Quiet}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="Segment" Background="Transparent" CornerRadius="5" BorderThickness="1" BorderBrush="Transparent">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Segment" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Segment" Property="Background" Value="{DynamicResource AccentSoft}" /><Setter Property="Foreground" Value="{DynamicResource Accent}" /></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

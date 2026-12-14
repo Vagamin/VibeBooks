@@ -1,0 +1,223 @@
+using System.Diagnostics;
+using Microsoft.Data.Sqlite;
+using VibeBooks.Core;
+using VibeBooks.Metadata;
+using VibeBooks.Storage;
+
+var folder = Path.Combine(Path.GetTempPath(), $"VibeBooks-check-{Guid.NewGuid():N}");
+try
+{
+    var db = Path.Combine(folder, "test.db");
+    var catalog = new SqliteCatalog(db);
+    using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db }.ToString()))
+    {
+        connection.Open();
+        using var version = connection.CreateCommand();
+        version.CommandText = "SELECT sqlite_version()";
+        var actual = Version.Parse((string)version.ExecuteScalar()!);
+        Check(actual >= new Version(3, 50, 2), "updated native SQLite");
+        Console.WriteLine($"SQLite {actual}");
+    }
+    var file = new BookFile(Guid.NewGuid(), "/test/book.fb2");
+    var book = new Book { Title = "  Ёлки зимой  ", Authors = "Иван Петров", Isbn = "978-5-00000-000-1", Notes = "Заметка", Files = [file], CoverPath = "/test/cover.jpg", Genres = "Роман; Классика" };
+    catalog.Save(book);
+    catalog = new SqliteCatalog(db);
+    Check(catalog.Get(book.Id) is { Title: "Ёлки зимой", Notes: "Заметка", CoverPath: "/test/cover.jpg" } result && result.Files.Single() == file, "round trip");
+    Check(catalog.Search("елки петров").Single().Id == book.Id, "case-insensitive Cyrillic and Ё");
+    Check(catalog.Search("9785000000001").Single().Id == book.Id, "ISBN lookup");
+    Check(catalog.Search("978‑5‑00000‑000‑1").Single().Id == book.Id, "ISBN with nonbreaking hyphens");
+    Check(catalog.Search("").Single() is { CoverPath: "/test/cover.jpg", Genres: "Роман; Классика" }, "list projection");
+    Check(catalog.GetGenreFields().Single() == book.Genres && catalog.Count() == 1, "catalog genres and count");
+    Check(catalog.GetStatistics() == new CatalogStatistics(1, 1, 1, 0, 0), "catalog statistics");
+    Check(catalog.Search("' OR 1=1 --").Count == 0, "literal search");
+
+    catalog.Save(book with { Title = "Новое название", Status = ReadingStatus.Reading });
+    Check(catalog.Search("елки").Count == 0 && catalog.Search("новое", ReadingStatus.Reading).Single().Id == book.Id, "update and filter");
+    Check(catalog.Get(book.Id)!.Files.Single().Id == file.Id, "stable file ID");
+    Check(catalog.GetStatistics() == new CatalogStatistics(1, 1, 0, 1, 0), "statistics after update");
+    Check(catalog.AddSources(book.Id, [" Литрес ", "ЛИТРЕС"]) && catalog.AddSources(book.Id, ["Другой магазин", "литрес"]), "merge sources after repeat import");
+    Check(catalog.Get(book.Id) is { Title: "Новое название" } sourced && sourced.Sources.SequenceEqual(["Литрес", "Другой магазин"]), "sources are distinct and preserve existing metadata");
+    Check(!catalog.AddSources(Guid.NewGuid(), ["Литрес"]), "unknown source book");
+    var second = new Book { Title = "Вторая книга" };
+    catalog.Save(second);
+    Check(catalog.Search("", withFiles: true).Single().Id == book.Id, "file filter excludes books without attachments");
+    Check(catalog.Search("новое", ReadingStatus.Reading, withFiles: true).Single().Id == book.Id
+        && catalog.Search("вторая", withFiles: true).Count == 0
+        && catalog.Search("", ReadingStatus.Planned, withFiles: true).Count == 0, "file filter combines with search and status");
+    catalog.Save(catalog.Get(book.Id)! with { Files = [] });
+    Check(catalog.Search("", withFiles: true).Count == 0, "file filter reflects removed attachments");
+    var audioFolder = Directory.CreateDirectory(Path.Combine(folder, "Аудиоглавы")).FullName;
+    var track = Path.Combine(audioFolder, "01.mp3");
+    File.WriteAllText(track, "fixture");
+    var folderAttachment = new BookFile(Guid.NewGuid(), audioFolder + Path.DirectorySeparatorChar) { IsFolder = true };
+    var audioAttachment = new BookFile(Guid.NewGuid(), track);
+    catalog.Save(second with { Files = [folderAttachment] });
+    Check(catalog.Search("", withFiles: true).Single().Id == second.Id && catalog.GetStatistics().WithFiles == 1,
+        "folder-only audiobook is included in attachment filter and statistics");
+    catalog.Save(second with { Files = [folderAttachment, audioAttachment] });
+    var savedAudio = catalog.Get(second.Id)!.Files;
+    Check(savedAudio.SequenceEqual([folderAttachment, audioAttachment]) && savedAudio[0].Name == "Аудиоглавы" && !savedAudio[1].IsFolder,
+        "audiobook folder and file round trip with distinct types");
+    var backup = Path.Combine(folder, "copy.db");
+    catalog.Backup(backup);
+    catalog.DeleteMany([book.Id, second.Id, book.Id]);
+    Check(Directory.Exists(audioFolder) && File.Exists(track), "deleting an audiobook leaves its folder and files on disk");
+    var snapshot = new SqliteCatalog(backup);
+    Check(snapshot.Count() == 2 && snapshot.Get(book.Id)!.Sources.SequenceEqual(["Литрес", "Другой магазин"]), "backup is independent and includes sources");
+    try { catalog.Backup(db); throw new Exception("Backup overwrote live database"); }
+    catch (IOException) { }
+    Check(catalog.Get(book.Id) is null && catalog.Search("").Count == 0, "delete");
+    Check(catalog.GetStatistics() == new CatalogStatistics(0, 0, 0, 0, 0), "empty statistics");
+
+    using var http = new HttpClient(new BookApi());
+    var metadata = new OpenLibrarySource(http);
+    var edition = (await metadata.SearchAsync(MetadataField.Isbn, "978-5-00000-000-1", default)).Single();
+    Check(edition is { Title: "Издание", Publisher: "Издатель", Year: 2001, Isbn: "9785000000001" }, "metadata edition");
+    var work = (await metadata.SearchAsync(MetadataField.Title, "Книга & автор", default)).Single();
+    Check(work is { Title: "Книга", Authors: "Автор", Isbn: "", Year: null }, "metadata work");
+
+    var purchases = LitResPage.ParseCards("""
+        [
+          {"Url":"https://www.litres.ru/book/ivan-petrov/elki-123/?ref=purchases","Id":"123","Title":" Ёлки зимой ","Authors":"ИВАН  ПЕТРОВ"},
+          {"Url":"https://www.litres.ru/book/ivan-petrov/elki-123/","Title":"Ёлки зимой"},
+          {"Url":"https://litres.ru/audiobook/ivan-petrov/elki-456/","Id":"456","Title":"Ёлки зимой","Authors":"Иван Петров"},
+          {"Url":"https://litres.ru.example.org/book/x-789/","Title":"Не Литрес"},
+          {"Url":"https://www.litres.ru/book/x-789/","Id":"12","Title":"Несовпадающий ID"}
+        ]
+        """);
+    Check(purchases.Count == 2 && purchases[0].Id == "123" && purchases[1].Format == "Аудиокнига", "LitRes validates cards and deduplicates IDs");
+    Check(new[] { LitResPage.PurchasesUrl, LitResPage.ReadingUrl, LitResPage.FinishedUrl }.All(url => LitResPage.IsCollectable(new Uri(url)))
+        && !LitResPage.IsCollectable(new Uri("https://www.litres.ru/my-books/")), "LitRes extraction is limited to supported shelves");
+    const string shelfCards = """[{"Url":"https://www.litres.ru/book/ivan-petrov/elki-123/","Title":"Ёлки зимой","Authors":"Иван Петров"}]""";
+    var readingCard = LitResPage.ParseCards(shelfCards, new Uri(LitResPage.ReadingUrl)).Single();
+    var finishedCard = LitResPage.ParseCards(shelfCards, new Uri(LitResPage.FinishedUrl)).Single();
+    Check(readingCard.Status == ReadingStatus.Reading && finishedCard.Status == ReadingStatus.Finished && purchases[0].Status is null
+        && LitResPage.MergeCard(LitResPage.MergeCard(readingCard, finishedCard), purchases[0]).Status == ReadingStatus.Finished
+        && LitResPage.MergeCard(finishedCard, readingCard).Status == ReadingStatus.Finished, "LitRes statuses merge independently of shelf order");
+    var local = new Book { Title = "елки зимой", Authors = "Иван Петров", Notes = "Моя заметка", Rating = 5, Files = [file], Sources = ["Другой магазин"] };
+    catalog.Save(local);
+    Check(catalog.ImportLitRes(purchases) == new LitResImportResult(1, 1, 0, 0), "LitRes links a local entry and adds audio separately");
+    Check(catalog.Get(local.Id) is { LitResId: "123", Notes: "Моя заметка", Rating: 5 } imported && imported.Files.Single() == file
+        && imported.LitResUrl == "https://www.litres.ru/book/ivan-petrov/elki-123/"
+        && imported.Sources.SequenceEqual(["Другой магазин", "Литрес"]), "LitRes saves clean page links and preserves local data");
+    catalog.Save(catalog.Get(local.Id)! with { Title = "Моё название" });
+    Check(catalog.ImportLitRes(purchases) == new LitResImportResult(0, 0, 2, 0) && catalog.Count() == 2, "LitRes refresh uses stable IDs after local edits");
+    catalog.Save(catalog.Get(local.Id)! with { LitResUrl = null });
+    var urlUpdate = catalog.ImportLitRes([purchases[0]]);
+    Check(urlUpdate.CatalogChanged && urlUpdate.UpdatedLinks == 1 && catalog.Get(local.Id)?.LitResUrl == purchases[0].PageUrl,
+        "LitRes backfills a link without duplicating a book");
+    Check(LitResPage.GetBookUrl("https://example.org/book/a/book-123/", "123") is null
+        && LitResPage.GetBookUrl(purchases[0].PageUrl, "456") is null, "LitRes rejects unrelated URLs");
+    var withCover = purchases[0] with { CoverPath = "/test/litres-cover.jpg" };
+    var coverUpdate = catalog.ImportLitRes([withCover]);
+    Check(coverUpdate.UpdatedCoversOnly == 1 && coverUpdate.SavedCovers.SequenceEqual([withCover.CoverPath])
+        && catalog.Get(local.Id)?.CoverPath == withCover.CoverPath, "LitRes reimport fills missing cover");
+    Check(catalog.ImportLitRes([withCover with { CoverPath = "/test/replacement.jpg" }]).Unchanged == 1
+        && catalog.Get(local.Id)?.CoverPath == withCover.CoverPath, "LitRes preserves an installed cover");
+    var enriched = purchases[0] with { Description = "Аннотация", Isbn = "9785000000124", Publisher = "Издатель", Year = 2024, Pages = 100 };
+    Check(catalog.ImportLitRes([enriched]) is { UpdatedMetadata: 1, CatalogChanged: true }
+        && catalog.Search(enriched.Isbn).Single().Id == local.Id
+        && catalog.Get(local.Id) is { Description: "Аннотация", Publisher: "Издатель", Year: 2024, Pages: 100, Notes: "Моя заметка" }, "LitRes backfills metadata and updates ISBN index");
+    Check(catalog.ImportLitRes([enriched with { Description = "Другая аннотация", Pages = 10 }]).Unchanged == 1
+        && catalog.Get(local.Id) is { Description: "Аннотация", Pages: 100 }, "LitRes does not overwrite existing metadata");
+    Check(catalog.ImportLitRes([readingCard]).Unchanged == 1 && catalog.Get(local.Id)!.Status == ReadingStatus.Planned,
+        "LitRes preserves existing status by default");
+    Check(catalog.ImportLitRes([finishedCard with { UpdateExistingStatus = true }]) is { UpdatedStatuses: 1, CatalogChanged: true }
+        && catalog.Search("", ReadingStatus.Finished).Single().Id == local.Id, "LitRes updates existing status and status filter with consent");
+    Check(catalog.ImportLitRes([purchases[0] with { UpdateExistingStatus = true }]).Unchanged == 1
+        && catalog.Get(local.Id)!.Status == ReadingStatus.Finished, "Unknown LitRes status never resets a local status");
+    Check(catalog.ImportLitRes([readingCard with { Id = "789", Title = "Новая книга с полки", PageUrl = null }]).Added == 1
+        && catalog.Search("", ReadingStatus.Reading).Single().Title == "Новая книга с полки", "New LitRes books get shelf status");
+    var ambiguous = new Book { Title = "Общее название", Authors = "Один автор" };
+    catalog.Save(ambiguous);
+    catalog.Save(ambiguous with { Id = Guid.NewGuid() });
+    Check(catalog.ImportLitRes([new("987", ambiguous.Title, ambiguous.Authors, "Электронная книга")]) == new LitResImportResult(0, 0, 0, 1), "LitRes leaves ambiguous matches untouched");
+    catalog.DeleteMany(catalog.Search("").Select(b => b.Id).ToArray());
+
+    using var linkHttp = new HttpClient(new LitResPages());
+    var links = await new LitResLinkLookup(linkHttp).ReadAsync("""
+        https://litres.ru/book/a/book-123/?tracking=remove#fragment
+        https://www.litres.ru/book/a/book-123/
+        https://www.litres.ru/audiobook/a/audio-456/
+        https://litres.ru.example.org/book/a/book-111/
+        https://www.litres.ru/book/a/redirect-789/
+        """, default);
+    Check(links.Books.SequenceEqual([new("123", "Книга", "Первый, Второй", "Электронная книга") { PageUrl = "https://www.litres.ru/book/a/book-123/",
+        Description = "Абзац & текст\nДалее", Isbn = "9785000000124", Publisher = "Издатель", Year = 2024, Pages = 100 },
+        new("456", "Аудио", "Автор", "Аудиокнига") { PageUrl = "https://www.litres.ru/audiobook/a/audio-456/" }]), "LitRes link metadata and deduplication");
+    Check(links.InvalidLines.SequenceEqual([4]) && links.FailedLines.SequenceEqual([5]), "LitRes reports bad links and rejects external redirects");
+
+    var liveIndex = Array.IndexOf(args, "--litres-url");
+    if (liveIndex >= 0 && liveIndex + 1 < args.Length)
+    {
+        var live = await new LitResLinkLookup().ReadAsync(args[liveIndex + 1], default);
+        Check(live.Books.Count == 1, "live public LitRes metadata");
+        Check(live.Books[0] is { Description.Length: > 0, PageUrl: not null }, "live annotation and link");
+        Check(await LitResCoverSource.DownloadAsync(live.Books[0]) is { Length: > 0 }, "live public LitRes cover");
+        Console.WriteLine($"LitRes: {live.Books[0].Title} — {live.Books[0].Authors}");
+    }
+
+    if (args.Contains("--large"))
+    {
+        for (int i = 0; i < 10_000; i++)
+            catalog.Save(new Book { Title = $"Книга {i:D5}", Authors = $"Автор {i % 120}", Status = (ReadingStatus)(i % 3) });
+        var watch = Stopwatch.StartNew();
+        Check(catalog.Search("").Count == 10_000, "full list");
+        Console.WriteLine($"List 10,000 books: {watch.Elapsed.TotalMilliseconds:F1} ms");
+        watch.Restart();
+        Check(catalog.Search("книга 07563").Count == 1, "large search");
+        Console.WriteLine($"Search 10,000 books: {watch.Elapsed.TotalMilliseconds:F1} ms");
+        watch.Restart();
+        Check(catalog.GetStatistics() == new CatalogStatistics(10_000, 0, 3334, 3333, 3333), "large statistics");
+        Console.WriteLine($"Statistics 10,000 books: {watch.Elapsed.TotalMilliseconds:F1} ms");
+    }
+    Console.WriteLine("Catalog checks passed.");
+}
+finally
+{
+    SqliteConnection.ClearAllPools();
+    if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+}
+
+static void Check(bool condition, string name)
+{
+    if (!condition) throw new Exception($"Check failed: {name}");
+}
+
+sealed class BookApi : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var uri = request.RequestUri!;
+        var body = uri.AbsolutePath switch
+        {
+            "/isbn/9785000000001.json" => """{"title":"Издание","publishers":["Издатель"],"publish_date":"February 1, 2001"}""",
+            "/search.json" when uri.Query.Contains("%26") => """{"docs":[{"title":"Книга","author_name":["Автор"]},{},null,3]}""",
+            _ => throw new InvalidOperationException($"Unexpected request: {uri}")
+        };
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body) });
+    }
+}
+
+sealed class LitResPages : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var uri = request.RequestUri!;
+        if (uri.Host != "www.litres.ru" || uri.Query.Length > 0 || uri.Fragment.Length > 0)
+            throw new InvalidOperationException($"Unexpected request: {uri}");
+        var response = uri.AbsolutePath switch
+        {
+            "/book/a/book-123/" => Ok("""
+                <script type="application/ld+json">{"@type":"Product","name":"Книга","author":[{"name":"Первый"},{"name":"Второй"}]}</script>
+                <script type="application/ld+json">{"@type":"Book","name":"Книга","description":"<p>Абзац &amp; текст</p><p>Далее</p>","isbn":"9785000000124","publisher":{"name":"Издатель"},"datePublished":"2024-02-12","numberOfPages":100}</script>
+                """),
+            "/audiobook/a/audio-456/" => Ok("""<script type='application/ld+json'>{"@type":"Product","name":"Аудио","author":{"name":"Автор"}}</script>"""),
+            "/book/a/redirect-789/" => new HttpResponseMessage(System.Net.HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://example.org/book/a/book-789/") } },
+            _ => throw new InvalidOperationException($"Unexpected request: {uri}")
+        };
+        return Task.FromResult(response);
+    }
+
+    private static HttpResponseMessage Ok(string body) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(body) };
+}

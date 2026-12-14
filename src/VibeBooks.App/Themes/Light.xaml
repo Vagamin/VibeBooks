@@ -1,0 +1,25 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="Bg" Color="#F3F6F3" />
+  <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Surface2" Color="#EAF1EC" />
+  <SolidColorBrush x:Key="Ink" Color="#1A2B28" />
+  <SolidColorBrush x:Key="Quiet" Color="#526761" />
+  <SolidColorBrush x:Key="Line" Color="#DCE5E0" />
+  <SolidColorBrush x:Key="Accent" Color="#176550" />
+  <SolidColorBrush x:Key="AccentSoft" Color="#DCEEE7" />
+  <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Star" Color="#C97A16" />
+  <SolidColorBrush x:Key="StarSoft" Color="#FEF5E7" />
+  <SolidColorBrush x:Key="StarBorder" Color="#F2D8B3" />
+  <SolidColorBrush x:Key="DoneSoft" Color="#EEF2F0" />
+  <SolidColorBrush x:Key="DoneBorder" Color="#DCE3E0" />
+  <SolidColorBrush x:Key="Danger" Color="#B33A3A" />
+  <SolidColorBrush x:Key="DangerSoft" Color="#FDF0F0" />
+  <SolidColorBrush x:Key="Hover" Color="#F0F6F2" />
+  <SolidColorBrush x:Key="Clear" Color="Transparent" />
+  <LinearGradientBrush x:Key="CoverFill" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1F6E5C" /><GradientStop Color="#0E3F33" Offset="1" /></LinearGradientBrush>
+  <SolidColorBrush x:Key="CoverInk" Color="#FFFFFF" />
+  <DropShadowEffect x:Key="PanelShadow" Color="#176550" Opacity="0.08" BlurRadius="20" ShadowDepth="4" Direction="270" />
+  <DropShadowEffect x:Key="CoverShadow" Color="#000000" Opacity="0.25" BlurRadius="18" ShadowDepth="6" Direction="270" />
+  <DropShadowEffect x:Key="ThumbShadow" Color="#000000" Opacity="0.25" BlurRadius="3" ShadowDepth="1" Direction="270" />
+</ResourceDictionary>

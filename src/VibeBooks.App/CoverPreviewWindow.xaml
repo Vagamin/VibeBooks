@@ -1,0 +1,18 @@
+<Window x:Class="VibeBooks.App.CoverPreviewWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Обложка книги" Width="570" Height="730" MinWidth="320" MinHeight="340"
+        Style="{StaticResource LibraryWindow}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+      <Button Content="Закрыть" IsCancel="True" MinWidth="90" HorizontalAlignment="Right" Style="{StaticResource Primary}" />
+    </Border>
+    <DockPanel Margin="24,16">
+      <TextBlock x:Name="BookTitle" DockPanel.Dock="Top" Style="{StaticResource ScreenTitle}"
+                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,0,12" />
+      <Border Style="{StaticResource InsetPanel}" Padding="12">
+        <Image x:Name="CoverImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Обложка книги" />
+      </Border>
+    </DockPanel>
+  </DockPanel>
+</Window>

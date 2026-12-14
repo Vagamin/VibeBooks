@@ -1,0 +1,106 @@
+<Window x:Class="VibeBooks.App.LitResImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:web="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:local="clr-namespace:VibeBooks.App"
+        xmlns:core="clr-namespace:VibeBooks.Core;assembly=VibeBooks.Core"
+        Title="Импорт из Литрес" Style="{StaticResource LibraryWindow}" Width="990" Height="750"
+        MinWidth="690" MinHeight="480" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+          <Button x:Name="CloseButton" Content="Закрыть" MinWidth="92" Click="CloseClick" />
+          <Button x:Name="SaveButton" Content="Импортировать выбранные" Style="{StaticResource Primary}"
+                  Click="SaveClick" IsEnabled="False" Visibility="Collapsed" Margin="8,0,0,0" />
+        </StackPanel>
+        <TextBlock x:Name="StatusText" Style="{StaticResource SupportingText}" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" Text="Открываем сайт Литрес…" />
+      </DockPanel>
+    </Border>
+    <DockPanel Margin="24,20,24,16">
+      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+        <DockPanel LastChildFill="True">
+          <Button x:Name="ForgetSessionButton" DockPanel.Dock="Right" Content="Забыть вход…" Style="{StaticResource Ghost}"
+                  Margin="12,0,0,0" IsEnabled="False" Click="ForgetSessionClick"
+                  ToolTip="Удалить сохранённый вход Литрес только из встроенного браузера VibeBooks" />
+          <TextBlock Text="Импорт из Литрес" Style="{StaticResource ScreenTitle}" VerticalAlignment="Center" />
+        </DockPanel>
+        <TextBlock x:Name="Instructions" Style="{StaticResource SupportingText}" Margin="0,4,0,0"
+                   Text="Соберите книги с одной или нескольких полок Литрес, затем проверьте общий список. Вход сохраняется на этом устройстве." />
+      </StackPanel>
+      <Border x:Name="Toolbar" DockPanel.Dock="Top" Style="{StaticResource InsetPanel}" Margin="0,0,0,12">
+         <StackPanel>
+         <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+            <Button x:Name="CollectButton" Content="Собрать карточки" Height="38" IsEnabled="False" Click="CollectClick" />
+            <Button x:Name="ReviewButton" Content="Проверить список (0)" Height="38" Style="{StaticResource Primary}"
+                    IsEnabled="False" Margin="8,0,0,0" Click="ReviewClick" />
+            <Button x:Name="SelectAllButton" Content="Выбрать все" Height="38" Visibility="Collapsed" Click="SelectAllClick" />
+            <Button x:Name="DeselectButton" Content="Снять выбор" Height="38" Visibility="Collapsed" Margin="8,0,0,0" Click="DeselectClick" />
+            <Button x:Name="FieldsButton" Content="Поля импорта…" Height="38" Visibility="Collapsed" Margin="8,0,0,0" Click="FieldsClick" />
+          </StackPanel>
+           <Grid>
+             <StackPanel x:Name="ShelfControls" Orientation="Horizontal">
+               <TextBlock Text="Полка Литрес" VerticalAlignment="Center" Margin="5,0,10,0" FontWeight="SemiBold" />
+               <ComboBox x:Name="ShelfPicker" AutomationProperties.Name="Полка Литрес" Width="174"
+                         IsEnabled="False" SelectionChanged="ShelfChanged" />
+             </StackPanel>
+             <Button x:Name="PurchasesButton" Content="Назад к Литрес" Height="38" HorizontalAlignment="Left"
+                     Visibility="Collapsed" Click="PurchasesClick" />
+           </Grid>
+         </DockPanel>
+         <TextBlock x:Name="ShelfHint" Style="{StaticResource SupportingText}" Margin="5,6,5,1" AutomationProperties.LiveSetting="Polite" />
+         </StackPanel>
+       </Border>
+      <Border x:Name="StatusOptions" DockPanel.Dock="Top" Style="{StaticResource InsetPanel}" Visibility="Collapsed" Margin="0,0,0,12">
+        <StackPanel>
+          <CheckBox x:Name="UpdateStatuses" Style="{StaticResource OptionSwitch}" HorizontalAlignment="Left"
+                    Content="Обновлять статусы уже добавленных книг" />
+          <TextBlock Text="Если выключено, статусы в вашем каталоге сохранятся. У новых книг статус берётся с выбранной полки Литрес, если он известен."
+                     Style="{StaticResource SupportingText}" Margin="7,3,7,2" />
+        </StackPanel>
+      </Border>
+      <Grid>
+      <Border x:Name="ContentPanel" Style="{StaticResource InsetPanel}">
+        <Grid>
+          <web:WebView2 x:Name="Browser" AutomationProperties.Name="Официальный сайт Литрес" />
+          <ListBox x:Name="PreviewList" Visibility="Collapsed" SelectionMode="Multiple" SelectionChanged="SelectionChanged"
+                   AutomationProperties.Name="Карточки для импорта" BorderThickness="0" Background="Transparent"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel>
+                  <Path DockPanel.Dock="Right" Data="M0,4 L3,7 9,1" Stroke="{DynamicResource Accent}" StrokeThickness="1.7"
+                        VerticalAlignment="Center" Margin="12,0,4,0">
+                    <Path.Style>
+                      <Style TargetType="Path">
+                        <Setter Property="Visibility" Value="Hidden" />
+                        <Style.Triggers><DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                      </Style>
+                    </Path.Style>
+                  </Path>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                     <TextBlock Text="{Binding Authors}" Style="{StaticResource SupportingText}" />
+                     <TextBlock Foreground="{DynamicResource Accent}">
+                       <TextBlock.Style><Style TargetType="TextBlock">
+                         <Setter Property="Visibility" Value="Collapsed" />
+                         <Style.Triggers>
+                           <DataTrigger Binding="{Binding Status}" Value="{x:Static core:ReadingStatus.Reading}"><Setter Property="Text" Value="Читаю" /><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                           <DataTrigger Binding="{Binding Status}" Value="{x:Static core:ReadingStatus.Finished}"><Setter Property="Text" Value="Прочитано" /><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                         </Style.Triggers>
+                       </Style></TextBlock.Style>
+                     </TextBlock>
+                  </StackPanel>
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+      <local:LitResImportSummary x:Name="Summary" Visibility="Collapsed" />
+      </Grid>
+    </DockPanel>
+  </DockPanel>
+</Window>

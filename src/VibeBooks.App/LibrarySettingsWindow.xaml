@@ -1,0 +1,70 @@
+<Window x:Class="VibeBooks.App.LibrarySettingsWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Настройки библиотеки" Style="{StaticResource LibraryWindow}"
+        Width="580" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Resources>
+    <Style x:Key="SettingsCard" TargetType="Border" BasedOn="{StaticResource SectionCard}" />
+    <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource SupportingText}" />
+  </Window.Resources>
+  <DockPanel x:Name="LayoutRoot">
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Отмена" IsCancel="True" MinWidth="90" Margin="0,0,8,0" />
+        <Button Content="Сохранить" IsDefault="True" MinWidth="112" Style="{StaticResource Primary}" Click="SaveClick" />
+      </StackPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="24,22,24,20">
+        <DockPanel Margin="0,0,0,18">
+          <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="11" Background="{DynamicResource AccentSoft}" Margin="0,0,12,0">
+            <Path Data="M3,5 H17 M3,10 H17 M3,15 H17 M7,3 V7 M13,8 V12 M8,13 V17" Stroke="{DynamicResource Accent}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="Настройки библиотеки" Style="{StaticResource ScreenTitle}" />
+            <TextBlock Style="{StaticResource Hint}" Text="Хранение файлов и резервные копии каталога" />
+          </StackPanel>
+        </DockPanel>
+
+        <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,12">
+          <StackPanel>
+            <Label Content="Папка файлов книг" Target="{Binding ElementName=BooksPath}" FontSize="15" Foreground="{DynamicResource Ink}" />
+            <TextBlock Style="{StaticResource Hint}" Text="Сюда копируются новые вложения. Уже прикреплённые файлы остаются на месте." Margin="0,0,0,10" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Обзор…" MinWidth="88" Margin="8,0,0,0" Click="BrowseBooks" />
+              <TextBox x:Name="BooksPath" MinHeight="36" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Папка файлов книг" />
+            </DockPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource SettingsCard}">
+          <StackPanel>
+            <Label Content="Резервная копия каталога" Target="{Binding ElementName=BackupPath}" FontSize="15" Foreground="{DynamicResource Ink}" />
+            <TextBlock Style="{StaticResource Hint}" Text="Файл .db содержит карточки, метки и пути к вложениям. Файлы книг и обложек в копию не входят." Margin="0,0,0,10" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Обзор…" MinWidth="88" Margin="8,0,0,0" Click="BrowseBackups" />
+              <TextBox x:Name="BackupPath" MinHeight="36" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Папка резервных копий" />
+            </DockPanel>
+            <Button x:Name="CreateCopy" Content="Создать резервную копию" HorizontalAlignment="Left" Margin="0,12,0,0" Click="BackupClick" />
+            <Border x:Name="Feedback" Visibility="Collapsed" CornerRadius="8" Background="{DynamicResource AccentSoft}" Padding="10,8" Margin="0,10,0,0">
+              <StackPanel>
+                <TextBlock x:Name="FeedbackTitle" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                <TextBox x:Name="FeedbackPath" Visibility="Collapsed" IsReadOnly="True" Padding="0,3,0,0" MinHeight="0" TextWrapping="Wrap" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Quiet}" FontSize="12" AutomationProperties.Name="Результат создания копии" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource SettingsCard}" Margin="0,12,0,0">
+          <DockPanel>
+            <Button x:Name="UpdateButton" DockPanel.Dock="Right" Content="Проверить обновления" Margin="10,0,0,0" Click="CheckUpdatesClick" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Обновления VibeBooks" FontWeight="SemiBold" />
+              <TextBlock x:Name="VersionText" Style="{StaticResource Hint}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>
