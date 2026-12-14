@@ -20,10 +20,10 @@
       <Setter Property="CaretBrush" Value="{DynamicResource Ink}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="MinHeight" Value="34" />
+       <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
-        <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
+         <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource ControlRadius}">
            <!-- TextBoxBase applies its Padding to the inner ScrollViewer. -->
            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
         </Border>
@@ -31,14 +31,17 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="Button">
-      <Setter Property="Padding" Value="13,7" />
+       <Setter Property="Padding" Value="12,4" />
+       <Setter Property="MinHeight" Value="{StaticResource ControlHeight}" />
+       <Setter Property="FontSize" Value="13" />
+       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Background" Value="{DynamicResource Surface}" />
       <Setter Property="Foreground" Value="{DynamicResource Ink}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Frame" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+         <Border x:Name="Frame" CornerRadius="{StaticResource ControlRadius}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
           <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
         </Border>
         <ControlTemplate.Triggers>
@@ -50,40 +53,55 @@
       </ControlTemplate></Setter.Value></Setter>
       <Setter Property="Tag" Value="{DynamicResource Hover}" />
     </Style>
+    <Style x:Key="PrimaryButtonFocus">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border Margin="3" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource AccentInk}" IsHitTestVisible="False" />
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="{DynamicResource Accent}" />
-      <Setter Property="Tag" Value="{DynamicResource Accent}" />
       <Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderThickness" Value="0" />
+       <Setter Property="Padding" Value="13,5" />
       <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource PrimaryButtonFocus}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <!-- One rounded fill: no seam between a stroke and the button background. -->
+             <Border x:Name="Face" CornerRadius="{StaticResource ControlRadius}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.76" /></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.45" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="{DynamicResource Clear}" /><Setter Property="BorderBrush" Value="{DynamicResource Clear}" /><Setter Property="Foreground" Value="{DynamicResource Quiet}" />
     </Style>
     <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="{DynamicResource Danger}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Frame" CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource DangerSoft}" />
-                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Danger}" />
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.76" /></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Danger}" /></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.45" /></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
+      <Setter Property="Tag" Value="{DynamicResource DangerSoft}" />
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Danger}" /></Trigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="OpenLink" TargetType="Button" BasedOn="{StaticResource Ghost}">
+      <Setter Property="MinHeight" Value="{StaticResource CompactControlHeight}" />
       <Setter Property="Foreground" Value="{DynamicResource Accent}" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="6,3" />
+    </Style>
+    <Style x:Key="CompactIconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="{StaticResource CompactControlHeight}" />
+      <Setter Property="Width" Value="{StaticResource CompactControlHeight}" />
     </Style>
     <Style x:Key="PanelFace" TargetType="Border"><Setter Property="Background" Value="{DynamicResource Surface}" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="14" /></Style>
     <Style x:Key="PanelBackdrop" TargetType="Border" BasedOn="{StaticResource PanelFace}"><Setter Property="Effect" Value="{DynamicResource PanelShadow}" /><Setter Property="IsHitTestVisible" Value="False" /></Style>

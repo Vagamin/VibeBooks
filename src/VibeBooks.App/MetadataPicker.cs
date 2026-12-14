@@ -42,8 +42,6 @@ internal sealed class MetadataPicker : Window
         var toolbar = new Border { Style = (Style)FindResource("InsetPanel"), Child = inputs };
         DockPanel.SetDock(toolbar, Dock.Top);
         root.Children.Add(toolbar);
-        query.Height = 38;
-        search.Height = 38;
         DockPanel.SetDock(field, Dock.Left);
         DockPanel.SetDock(search, Dock.Right);
         query.Margin = new Thickness(8, 0, 8, 0);

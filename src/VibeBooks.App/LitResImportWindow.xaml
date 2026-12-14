@@ -33,12 +33,12 @@
          <StackPanel>
          <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-            <Button x:Name="CollectButton" Content="Собрать карточки" Height="38" IsEnabled="False" Click="CollectClick" />
-            <Button x:Name="ReviewButton" Content="Проверить список (0)" Height="38" Style="{StaticResource Primary}"
+            <Button x:Name="CollectButton" Content="Собрать карточки" IsEnabled="False" Click="CollectClick" />
+            <Button x:Name="ReviewButton" Content="Проверить список (0)" Style="{StaticResource Primary}"
                     IsEnabled="False" Margin="8,0,0,0" Click="ReviewClick" />
-            <Button x:Name="SelectAllButton" Content="Выбрать все" Height="38" Visibility="Collapsed" Click="SelectAllClick" />
-            <Button x:Name="DeselectButton" Content="Снять выбор" Height="38" Visibility="Collapsed" Margin="8,0,0,0" Click="DeselectClick" />
-            <Button x:Name="FieldsButton" Content="Поля импорта…" Height="38" Visibility="Collapsed" Margin="8,0,0,0" Click="FieldsClick" />
+            <Button x:Name="SelectAllButton" Content="Выбрать все" Visibility="Collapsed" Click="SelectAllClick" />
+            <Button x:Name="DeselectButton" Content="Снять выбор" Visibility="Collapsed" Margin="8,0,0,0" Click="DeselectClick" />
+            <Button x:Name="FieldsButton" Content="Поля импорта…" Visibility="Collapsed" Margin="8,0,0,0" Click="FieldsClick" />
           </StackPanel>
            <Grid>
              <StackPanel x:Name="ShelfControls" Orientation="Horizontal">
@@ -46,7 +46,7 @@
                <ComboBox x:Name="ShelfPicker" AutomationProperties.Name="Полка Литрес" Width="174"
                          IsEnabled="False" SelectionChanged="ShelfChanged" />
              </StackPanel>
-             <Button x:Name="PurchasesButton" Content="Назад к Литрес" Height="38" HorizontalAlignment="Left"
+             <Button x:Name="PurchasesButton" Content="Назад к Литрес" HorizontalAlignment="Left"
                      Visibility="Collapsed" Click="PurchasesClick" />
            </Grid>
          </DockPanel>

@@ -5,10 +5,12 @@ using System.Windows.Media;
 
 namespace VibeBooks.App;
 
-public sealed class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
+public class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
 {
-    private const double TargetColumnWidth = 146;
-    private double rowHeight = 1;
+    protected virtual double TargetColumnWidth => 146;
+    protected virtual double GetRowHeight(double columnWidth) => Math.Ceiling(Math.Max(0, columnWidth - 20) * 1.5) + 68;
+    protected double RowHeight { get; private set; } = 1;
+    protected int TotalRows { get; private set; }
     public int Columns { get; private set; } = 1;
 
     protected override Size MeasureOverride(Size availableSize)
@@ -19,8 +21,9 @@ public sealed class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
         Columns = Math.Max(1, (int)(width / TargetColumnWidth));
         var columnWidth = width / Columns;
         // Tile margins and frame take 20 DIPs horizontally. Reserve room for both text lines.
-        rowHeight = Math.Ceiling(Math.Max(0, columnWidth - 20) * 1.5) + 68;
-        double extent = Math.Ceiling(count / (double)Columns) * rowHeight;
+        var rowHeight = RowHeight = GetRowHeight(columnWidth);
+        TotalRows = (int)Math.Ceiling(count / (double)Columns);
+        double extent = TotalRows * rowHeight;
         double height = double.IsFinite(availableSize.Height) ? availableSize.Height : extent;
         var offset = Math.Clamp(VerticalOffset, 0, Math.Max(0, extent - height));
         if (ExtentHeight != extent || ViewportHeight != height || ViewportWidth != width || VerticalOffset != offset)
@@ -73,7 +76,7 @@ public sealed class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
         {
             int index = ItemContainerGenerator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0));
             if (index < 0) continue;
-            InternalChildren[i].Arrange(new Rect(index % Columns * width, index / Columns * rowHeight - VerticalOffset, width, rowHeight));
+            InternalChildren[i].Arrange(new Rect(index % Columns * width, index / Columns * RowHeight - VerticalOffset, width, RowHeight));
         }
         return finalSize;
     }
@@ -96,9 +99,9 @@ public sealed class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
 
     protected override void BringIndexIntoView(int index)
     {
-        var top = index / Columns * rowHeight;
-        if (top < VerticalOffset || rowHeight > ViewportHeight) SetVerticalOffset(top);
-        else if (top + rowHeight > VerticalOffset + ViewportHeight) SetVerticalOffset(top + rowHeight - ViewportHeight);
+        var top = index / Columns * RowHeight;
+        if (top < VerticalOffset || RowHeight > ViewportHeight) SetVerticalOffset(top);
+        else if (top + RowHeight > VerticalOffset + ViewportHeight) SetVerticalOffset(top + RowHeight - ViewportHeight);
     }
 
     public Rect MakeVisible(Visual visual, Rect rectangle)

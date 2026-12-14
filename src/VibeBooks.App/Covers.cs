@@ -28,7 +28,11 @@ internal static class Covers
         image.BeginInit();
         image.StreamSource = file;
         image.CacheOption = BitmapCacheOption.OnLoad;
-        image.DecodePixelWidth = width;
+        // Never enlarge small originals or allocate an unbounded bitmap for a tall scan.
+        var maxHeight = width * 3;
+        if ((long)frame.PixelHeight * Math.Min(width, frame.PixelWidth) > (long)maxHeight * frame.PixelWidth)
+            image.DecodePixelHeight = maxHeight;
+        else image.DecodePixelWidth = Math.Min(width, frame.PixelWidth);
         image.EndInit();
         image.Freeze();
         return image;
@@ -37,9 +41,12 @@ internal static class Covers
     public static string Store(string source) => Store(Load(source));
 
     public static string Store(byte[] source)
+        => Store(Load(source));
+
+    public static BitmapImage Load(byte[] source)
     {
         using var stream = new MemoryStream(source, writable: false);
-        return Store(Load(stream, 600));
+        return Load(stream, 600);
     }
 
     private static string Store(BitmapImage bitmap)

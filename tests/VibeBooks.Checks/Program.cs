@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using Microsoft.Data.Sqlite;
 using VibeBooks.Core;
 using VibeBooks.Metadata;
@@ -19,20 +19,20 @@ try
         Console.WriteLine($"SQLite {actual}");
     }
     var file = new BookFile(Guid.NewGuid(), "/test/book.fb2");
-    var book = new Book { Title = "  Ёлки зимой  ", Authors = "Иван Петров", Isbn = "978-5-00000-000-1", Notes = "Заметка", Files = [file], CoverPath = "/test/cover.jpg", Genres = "Роман; Классика" };
+    var book = new Book { Title = "  Ёлки зимой  ", Authors = "Иван Петров", Isbn = "978-5-00000-000-1", Notes = "Заметка", Files = [file], CoverPath = "/test/cover.jpg", Genres = "Роман; Классика", Pages = 416 };
     catalog.Save(book);
     catalog = new SqliteCatalog(db);
     Check(catalog.Get(book.Id) is { Title: "Ёлки зимой", Notes: "Заметка", CoverPath: "/test/cover.jpg" } result && result.Files.Single() == file, "round trip");
     Check(catalog.Search("елки петров").Single().Id == book.Id, "case-insensitive Cyrillic and Ё");
     Check(catalog.Search("9785000000001").Single().Id == book.Id, "ISBN lookup");
     Check(catalog.Search("978‑5‑00000‑000‑1").Single().Id == book.Id, "ISBN with nonbreaking hyphens");
-    Check(catalog.Search("").Single() is { CoverPath: "/test/cover.jpg", Genres: "Роман; Классика" }, "list projection");
+    Check(catalog.Search("").Single() is { CoverPath: "/test/cover.jpg", Genres: "Роман; Классика", Pages: 416 }, "list projection includes physical page count");
     Check(catalog.GetGenreFields().Single() == book.Genres && catalog.Count() == 1, "catalog genres and count");
     Check(catalog.GetStatistics() == new CatalogStatistics(1, 1, 1, 0, 0), "catalog statistics");
     Check(catalog.Search("' OR 1=1 --").Count == 0, "literal search");
 
-    catalog.Save(book with { Title = "Новое название", Status = ReadingStatus.Reading });
-    Check(catalog.Search("елки").Count == 0 && catalog.Search("новое", ReadingStatus.Reading).Single().Id == book.Id, "update and filter");
+    catalog.Save(book with { Title = "Новое название", Status = ReadingStatus.Reading, Pages = null });
+    Check(catalog.Search("елки").Count == 0 && catalog.Search("новое", ReadingStatus.Reading).Single() is { Pages: null } edited && edited.Id == book.Id, "update and filter, missing page count stays unset");
     Check(catalog.Get(book.Id)!.Files.Single().Id == file.Id, "stable file ID");
     Check(catalog.GetStatistics() == new CatalogStatistics(1, 1, 0, 1, 0), "statistics after update");
     Check(catalog.AddSources(book.Id, [" Литрес ", "ЛИТРЕС"]) && catalog.AddSources(book.Id, ["Другой магазин", "литрес"]), "merge sources after repeat import");
@@ -103,6 +103,108 @@ try
     Check(destination.RestoreBackup(portableBackup) == 1 && destination.Get(portableBook.Id) is { } restored &&
         restored.CoverPath == Path.Combine(destinationRoot, "covers", "cover.jpg") && restored.Files.Single() == audioAttachment,
         "restore rebases internal paths and leaves external paths intact");
+    Check(destination.GetActivity().Select(e => e.Kind).SequenceEqual([ActivityKind.Restored, ActivityKind.AttachmentAdded, ActivityKind.Added]),
+        "history travels with the backup and restore adds exactly one event");
+
+    var historyDb = Path.Combine(folder, "history.db");
+    var history = new SqliteCatalog(historyDb);
+    history.Save(portableBook);
+    using (var old = new SqliteConnection($"Data Source={historyDb};Pooling=False"))
+    {
+        old.Open();
+        using var command = old.CreateCommand();
+        command.CommandText = "DROP TABLE activity; PRAGMA user_version=1";
+        command.ExecuteNonQuery();
+    }
+    var oldCopy = Path.Combine(folder, "old-copy.db");
+    SqliteCatalog.CopyDatabase(historyDb, oldCopy);
+    history = new SqliteCatalog(historyDb);
+    Check(history.Count() == 1 && history.GetActivity().Count == 0, "v1 migration preserves books and does not invent history");
+    history.Save(portableBook with { Status = ReadingStatus.Finished, Files = [] });
+    history.Save(history.Get(portableBook.Id)!);
+    Check(history.GetActivity().Select(e => e.Kind).SequenceEqual([ActivityKind.AttachmentRemoved, ActivityKind.StatusChanged]) &&
+        history.GetActivity(ActivityKind.StatusChanged).Single().Status == ReadingStatus.Finished,
+        "activity records status and attachment changes without no-op edits");
+    var newest = history.GetActivity(limit: 1).Single();
+    Check(history.GetActivity(before: newest.Id).Count == 1, "activity paging does not repeat events");
+    history.DeleteMany([portableBook.Id, portableBook.Id]);
+    Check(history.GetActivity(ActivityKind.Deleted).Single().Title == portableBook.Title, "deletion retains title in the history");
+    Check(history.GetHistory(new(ActivityKind.StatusChanged)).Single().CanOpenCard == false, "old events cannot open a deleted card");
+    Check(history.RestoreBackup(oldCopy) == 1 && history.GetActivity().Count == 4, "old backups preserve current history");
+    Check(history.GetHistory(new(ActivityKind.StatusChanged)).Single().CanOpenCard, "restoring a book re-enables its historical card links");
+
+    var modern = new SqliteCatalog(Path.Combine(folder, "modern.db"));
+    var missingFile = new BookFile(Guid.NewGuid(), Path.Combine(folder, "missing.epub"));
+    var reading = new Book { Title = "С полками", Shelves = [" Отпуск ", "Перечитать", "отпуск"], Files = [missingFile] };
+    modern.Save(reading);
+    modern.Save(modern.Get(reading.Id)! with { Status = ReadingStatus.Finished });
+    Check(modern.GetShelves().Count == 2 && modern.Search("").Single().Shelves.SequenceEqual(["Отпуск", "Перечитать"]), "shelves normalize separately from status");
+    var fixedPath = Path.Combine(folder, "moved.epub");
+    File.WriteAllText(fixedPath, "unchanged");
+    var attachment = modern.GetAttachments().Single();
+    try
+    {
+        modern.RepairAttachments([new(attachment, fixedPath), new(attachment with { BookId = Guid.NewGuid() }, fixedPath)]);
+        throw new Exception("A stale batch should fail");
+    }
+    catch (InvalidOperationException) { }
+    Check(modern.GetAttachments().Single().File == missingFile && modern.GetActivity(ActivityKind.AttachmentRelinked).Count == 0,
+        "a failed batch rolls back paths and history together");
+    Check(modern.RepairAttachments([new(attachment, fixedPath)]) == 1 &&
+          modern.Get(reading.Id)!.Files.Single() == missingFile with { Path = fixedPath } && File.ReadAllText(fixedPath) == "unchanged",
+          "relink preserves attachment identity and leaves target intact");
+    Check(modern.GetActivity(ActivityKind.AttachmentRelinked).Single().Detail == "moved.epub", "relink has a dedicated event");
+    modern.ImportLitRes([new("901", "Импорт A", "Автор", "Электронная книга") { Status = ReadingStatus.Finished },
+                         new("902", "Импорт B", "Автор", "Электронная книга")]);
+    var group = modern.GetHistory(new(ActivityKind.Imported)).Single();
+    Check(group.Kind == ActivityKind.ImportBatch && group.BatchId.HasValue && modern.GetHistory(new(Batch: group.BatchId)).Count == 3 &&
+          modern.GetHistory(new()).Count(e => e.BatchId.HasValue) == 1, "mass import collapses in the feed and retains the details");
+    var start = DateTimeOffset.UtcNow.AddDays(-1);
+    var end = start.AddDays(2);
+    Check(modern.GetHistorySummary(start, end) == new HistorySummary(1, 3, 1) &&
+          modern.GetHistory(new(From: start, Until: end, Metric: HistoryMetric.Finished)).Single().BookId == reading.Id &&
+          modern.GetHistorySummary(end, end.AddDays(1)) == new HistorySummary(0, 0, 0), "period counts exclude imported finished statuses");
+    var modernBackup = Path.Combine(folder, "modern-copy.db");
+    modern.Backup(modernBackup);
+    Check(destination.RestoreBackup(modernBackup) == 3 && destination.Get(reading.Id)!.Shelves.Count == 2 &&
+          destination.GetHistory(new(ActivityKind.Imported)).Single().BatchId == group.BatchId, "new backups preserve shelves and grouped history");
+    var beforeV3 = Path.Combine(folder, "before-v3.db");
+    history.Backup(beforeV3);
+    using (var old = new SqliteConnection($"Data Source={beforeV3};Pooling=False"))
+    {
+        old.Open();
+        using var command = old.CreateCommand();
+        command.CommandText = "DROP INDEX activity_batch_id; DROP INDEX activity_date; ALTER TABLE activity DROP COLUMN batch_id; PRAGMA user_version=2";
+        command.ExecuteNonQuery();
+    }
+    Check(destination.RestoreBackup(beforeV3) == 1 && destination.GetActivity().Count == 5, "v2 backups preserve the existing history");
+    Check(new SqliteCatalog(beforeV3).GetActivity().Count == 4, "v2 migration preserves existing events");
+
+    var fb2Path = Path.Combine(folder, "local.fb2");
+    File.WriteAllText(fb2Path, """
+        <FictionBook xmlns:l="http://www.w3.org/1999/xlink">
+          <description><title-info><book-title>Местная книга</book-title><author><first-name>Анна</first-name><last-name>Иванова</last-name></author>
+            <lang>ru</lang><coverpage><image l:href="#cover"/></coverpage></title-info></description>
+          <binary id="cover">AQID</binary>
+        </FictionBook>
+        """);
+    Check(LocalBookMetadata.Read(fb2Path) is { Book: { Title: "Местная книга", Authors: "Анна Иванова" }, Cover: [1, 2, 3] }, "FB2 metadata and cover");
+    var epubPath = Path.Combine(folder, "local.epub");
+    using (var stream = File.Create(epubPath))
+    using (var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        void WriteEntry(string name, string text)
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+            writer.Write(text);
+        }
+        WriteEntry("META-INF/container.xml", "<container><rootfiles><rootfile full-path='OPS/main.opf'/></rootfiles></container>");
+        WriteEntry("OPS/main.opf", "<package xmlns:dc='http://purl.org/dc/elements/1.1/'><metadata><dc:title>Мой EPUB</dc:title><dc:creator>Автор EPUB</dc:creator></metadata><manifest><item properties='cover-image' href='../Images/my%20cover.jpg'/></manifest></package>");
+        WriteEntry("Images/my cover.jpg", "abc");
+    }
+    Check(LocalBookMetadata.Read(epubPath) is { Book: { Title: "Мой EPUB", Authors: "Автор EPUB" }, Cover: [97, 98, 99] }, "EPUB metadata and relative cover");
+    File.WriteAllText(fb2Path, "<!DOCTYPE FictionBook SYSTEM 'file:///unavailable'><FictionBook />");
+    Check(LocalBookMetadata.Read(fb2Path) is { Book.Title: "local", Cover: null }, "invalid metadata falls back to the file name");
 
     using var http = new HttpClient(new BookApi());
     var metadata = new OpenLibrarySource(http);

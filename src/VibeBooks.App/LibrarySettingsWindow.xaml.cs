@@ -9,11 +9,12 @@ internal partial class LibrarySettingsWindow : Window
     private readonly Action<LibraryOptions> save;
     private readonly Func<string, Task<string>> backup;
     private readonly Func<Window, Task>? checkUpdates;
+    private readonly Func<Window, Task>? checkAttachments;
     private readonly Func<string, Task<int>> restore;
     private bool busy;
 
     public LibrarySettingsWindow(Window owner, LibraryOptions options, Action<LibraryOptions> save, Func<string, Task<string>> backup,
-        Func<string, Task<int>> restore, Func<Window, Task>? checkUpdates = null)
+        Func<string, Task<int>> restore, Func<Window, Task>? checkUpdates = null, Func<Window, Task>? checkAttachments = null)
     {
         InitializeComponent();
         Owner = owner;
@@ -21,6 +22,8 @@ internal partial class LibrarySettingsWindow : Window
         this.backup = backup;
         this.restore = restore;
         this.checkUpdates = checkUpdates;
+        this.checkAttachments = checkAttachments;
+        CheckAttachmentsButton.IsEnabled = checkAttachments is not null;
         VersionText.Text = $"Версия {GitHubUpdates.Current}";
         UpdateButton.IsEnabled = checkUpdates is not null;
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -37,7 +40,7 @@ internal partial class LibrarySettingsWindow : Window
         if (Directory.Exists(BackupPath.Text)) picker.InitialDirectory = BackupPath.Text;
         if (picker.ShowDialog(this) != true) return;
         if (!LibraryDialog.ConfirmDelete(this, "Заменить текущий каталог?",
-            $"Копия: {Path.GetFileName(picker.FileName)}\n\nТекущие карточки будут заменены, а не объединены с копией. Если нужно их сохранить, сначала создайте резервную копию. Файлы книг и обложки не изменятся.", "Заменить каталог")) return;
+            $"Копия: {Path.GetFileName(picker.FileName)}\n\nТекущие карточки и полки будут заменены. Если в копии есть история, она тоже заменит текущую. Сначала сохраните резервную копию, если нужно сохранить текущее состояние. Файлы книг и обложки не изменятся.", "Заменить каталог")) return;
 
         busy = true;
         LayoutRoot.IsEnabled = false;
@@ -56,6 +59,10 @@ internal partial class LibrarySettingsWindow : Window
     }
 
     private void BrowseBooks(object sender, RoutedEventArgs e) => Browse(BooksPath, "Папка файлов книг");
+    private async void CheckAttachmentsClick(object sender, RoutedEventArgs e)
+    {
+        if (!busy && checkAttachments is not null) await checkAttachments(this);
+    }
     private void BrowseBackups(object sender, RoutedEventArgs e) => Browse(BackupPath, "Папка резервных копий");
 
     private void Browse(System.Windows.Controls.TextBox input, string title)

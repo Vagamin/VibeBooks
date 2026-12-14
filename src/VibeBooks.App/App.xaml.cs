@@ -36,8 +36,10 @@ public partial class App : Application
                 return;
             }
             metadataClient.DefaultRequestHeaders.UserAgent.ParseAdd($"VibeBooks/{typeof(App).Assembly.GetName().Version!.ToString(3)}");
-            MainWindow = new MainWindow(PortableLibrary.Open(folder, legacy), [new OpenLibrarySource(metadataClient)], folder, autoCheckUpdates: e.Args is not ["--updated", ..]);
-            MainWindow.Show();
+            var window = new MainWindow(PortableLibrary.Open(folder, legacy), [new OpenLibrarySource(metadataClient)], folder, autoCheckUpdates: e.Args is not ["--updated", ..]);
+            if (e.Args is ["--bookshelf"]) window.ShowBookshelf();
+            MainWindow = window;
+            window.Show();
         }
         catch (Exception error)
         {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -55,6 +56,8 @@ public partial class MainWindow : Window
         StatusFilter.SelectedIndex = 0;
         GenreFilter.Items.Add("Жанр: все");
         GenreFilter.SelectedIndex = 0;
+        ShelfFilter.Items.Add("Полки");
+        ShelfFilter.SelectedIndex = 0;
         searchTimer.Tick += async (_, _) => { searchTimer.Stop(); await RefreshAsync(); };
         ready = true;
         Loaded += async (_, _) =>
@@ -72,7 +75,13 @@ public partial class MainWindow : Window
         {
             preferences.Save(updated);
             options = updated;
-        }, CreateBackupAsync, RestoreBackupAsync, owner => CheckUpdatesAsync(owner, manual: true)).ShowDialog();
+        }, CreateBackupAsync, RestoreBackupAsync, owner => CheckUpdatesAsync(owner, manual: true), CheckAttachmentsAsync).ShowDialog();
+    }
+
+    private async Task CheckAttachmentsAsync(Window owner)
+    {
+        if (new AttachmentCheckWindow(catalog, dataFolder) { Owner = owner }.ShowDialog() == true)
+            await RefreshAsync();
     }
 
     private async Task<int> RestoreBackupAsync(string source)
@@ -229,17 +238,112 @@ public partial class MainWindow : Window
         finally { button.IsEnabled = true; }
     }
 
+    private async void ShowHistory(object sender, RoutedEventArgs e)
+    {
+        var history = new LibraryHistoryWindow(catalog) { Owner = this };
+        if (history.ShowDialog() != true || history.SelectedBook is not { } id) return;
+        if (batchMode) ToggleBatch(sender, e);
+        ClearFilters();
+        searchTimer.Stop();
+        await RefreshAsync(id);
+        if (ShelfView.IsChecked == true && current?.Id == id)
+        {
+            shelfCardOpen = true;
+            ApplyViewLayout();
+        }
+    }
+
+    internal void ShowBookshelf() => ShelfView.IsChecked = true;
+
     private void ViewChanged(object sender, RoutedEventArgs e)
     {
         if (!ready) return;
+        var shelf = ShelfView.IsChecked == true;
         var tiles = TileView.IsChecked == true;
-        BookList.ItemTemplate = (DataTemplate)FindResource(tiles ? "TileTemplate" : "RowTemplate");
-        BookList.ItemContainerStyle = (Style)FindResource(tiles ? "TileContainer" : "RowContainer");
-        BookList.ItemsPanel = (ItemsPanelTemplate)FindResource(tiles ? "TilePanel" : "ListPanel");
-        BookList.Padding = tiles ? new Thickness(8, 6, 8, 6) : new Thickness(0);
+        shelfCardOpen = false;
+        BookList.ItemTemplate = (DataTemplate)FindResource(shelf ? "ShelfTemplate" : tiles ? "TileTemplate" : "RowTemplate");
+        BookList.ItemContainerStyle = (Style)FindResource(shelf ? "ShelfContainer" : tiles ? "TileContainer" : "RowContainer");
+        BookList.ItemsPanel = (ItemsPanelTemplate)FindResource(shelf ? "ShelfPanel" : tiles ? "TilePanel" : "ListPanel");
+        BookList.Padding = shelf ? new Thickness(16, 8, 16, 0) : tiles ? new Thickness(8, 6, 8, 6) : new Thickness(0);
+        AutomationProperties.SetName(BookList, shelf ? "Книжная полка" : "Список книг");
+        ApplyViewLayout();
         ScrollViewer.SetHorizontalScrollBarVisibility(BookList, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(BookList, ScrollBarVisibility.Auto);
         if (BookList.SelectedItem is { } item) BookList.ScrollIntoView(item);
+    }
+
+    private bool shelfCardOpen;
+
+    private void ApplyViewLayout()
+    {
+        var shelf = ShelfView.IsChecked == true;
+        Grid.SetColumnSpan(CollectionPane, shelf ? 3 : 1);
+        Grid.SetColumnSpan(CollectionBackdrop, shelf ? 3 : 1);
+        Grid.SetColumn(DetailsPane, shelf ? 0 : 2);
+        Grid.SetColumn(DetailsBackdrop, shelf ? 0 : 2);
+        Grid.SetColumnSpan(DetailsPane, shelf ? 3 : 1);
+        Grid.SetColumnSpan(DetailsBackdrop, shelf ? 3 : 1);
+        CollectionSplitter.Visibility = Show(!shelf);
+        CollectionPane.Visibility = CollectionBackdrop.Visibility = Show(!shelf || !shelfCardOpen);
+        DetailsPane.Visibility = DetailsBackdrop.Visibility = Show(!shelf || shelfCardOpen);
+        ShelfDetailHeader.Visibility = Show(shelf && shelfCardOpen);
+        CollectionTitle.Text = shelf ? "Книжная полка" : "Коллекция";
+        ShelfEmpty.Visibility = Show(shelf && BookList.Items.Count == 0);
+    }
+
+    private void OpenShelfCard(BookRow row)
+    {
+        BookList.SelectedItem = row;
+        if (current?.Id != row.Id) return;
+        shelfCardOpen = true;
+        ApplyViewLayout();
+        ShelfBack.Focus();
+    }
+
+    private BookRow? ShelfRowAt(MouseButtonEventArgs e) =>
+        ShelfView.IsChecked == true && !batchMode && e.OriginalSource is DependencyObject source &&
+        ItemsControl.ContainerFromElement(BookList, source) is ListBoxItem { DataContext: BookRow row } ? row : null;
+
+    private BookRow? inspectionPress;
+
+    private void ShelfBookPress(object sender, MouseButtonEventArgs e)
+    {
+        inspectionPress = null;
+        if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0 && ShelfRowAt(e) is { } row)
+        {
+            inspectionPress = row;
+            e.Handled = true;
+        }
+    }
+
+    private void ShelfBookClick(object sender, MouseButtonEventArgs e)
+    {
+        var pressed = inspectionPress;
+        inspectionPress = null;
+        if (ShelfRowAt(e) is not { } row) return;
+        e.Handled = true;
+        if (pressed is not null)
+        {
+            if (ReferenceEquals(pressed, row)) InspectShelfBook(row);
+        }
+        else if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0) InspectShelfBook(row);
+        else OpenShelfCard(row);
+    }
+
+    private void ShelfBookKey(object sender, KeyEventArgs e)
+    {
+        if (ShelfView.IsChecked != true || batchMode || (e.Key == Key.System ? e.SystemKey : e.Key) != Key.Enter || BookList.SelectedItem is not BookRow row) return;
+        e.Handled = true;
+        if ((Keyboard.Modifiers & ModifierKeys.Alt) != 0) InspectShelfBook(row);
+        else OpenShelfCard(row);
+    }
+
+    private void CloseShelfCard(object sender, RoutedEventArgs e)
+    {
+        shelfCardOpen = false;
+        ApplyViewLayout();
+        if (BookList.SelectedItem is { } item) BookList.ScrollIntoView(item);
+        BookList.Focus();
     }
 
     private void ToggleBatch(object sender, RoutedEventArgs e)
@@ -255,14 +359,16 @@ public partial class MainWindow : Window
             BookList.SelectedItem = item;
         }
         finally { updatingList = false; }
-        BatchToggle.Content = batchMode ? "Готово" : "Выбрать книги";
+        BatchToggle.Content = batchMode ? "Готово" : "Выбрать";
         BatchBar.Visibility = Show(batchMode);
         ShowSelected();
     }
 
     private void SelectAllBooks(object sender, RoutedEventArgs e)
     {
-        if (batchMode) BookList.SelectAll();
+        if (!batchMode || BookList.Items.Count == 0) return;
+        if (BookList.SelectedItems.Count == BookList.Items.Count) BookList.UnselectAll();
+        else BookList.SelectAll();
     }
 
     private async void DeleteSelectedBooks(object sender, RoutedEventArgs e)
@@ -289,6 +395,18 @@ public partial class MainWindow : Window
 
     private async void WindowKeyDown(object sender, KeyEventArgs e)
     {
+        if (shelfZoom is not null)
+        {
+            if (e.Key == Key.Escape) CloseShelfZoom();
+            e.Handled = e.Key != Key.System;
+            return;
+        }
+        if (e.Key == Key.Escape && shelfCardOpen)
+        {
+            e.Handled = true;
+            CloseShelfCard(sender, e);
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Control || e.IsRepeat) return;
         if (e.Key == Key.F)
         {
@@ -303,17 +421,63 @@ public partial class MainWindow : Window
         }
     }
 
-    private readonly Dictionary<string, BitmapImage> thumbnails = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, Task<BitmapImage>> thumbnailLoads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LinkedListNode<(string Path, BitmapImage Cover)>> thumbnails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly LinkedList<(string Path, BitmapImage Cover)> recentCovers = new();
+    private long thumbnailBytes;
+    private const long ThumbnailBudget = 56L * 1024 * 1024;
+    private readonly Dictionary<string, Task<BitmapImage?>> thumbnailLoads = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim thumbnailWorkers = new(4);
     private void ThumbnailChanged(object sender, DependencyPropertyChangedEventArgs e) { if (((Image)sender).IsLoaded) LoadThumbnail(sender, e: null); }
-    private void UnloadThumbnail(object sender, RoutedEventArgs e) => ((Image)sender).Source = null;
+    private readonly Dictionary<Image, string> requestedCovers = new();
+    private readonly Dictionary<string, int> coverDemand = new(StringComparer.OrdinalIgnoreCase);
+    private void ReleaseCover(Image image)
+    {
+        if (requestedCovers.Remove(image, out var path) && --coverDemand[path] == 0)
+            coverDemand.Remove(path);
+    }
+
+    private void UnloadThumbnail(object sender, RoutedEventArgs e)
+    {
+        var image = (Image)sender;
+        ReleaseCover(image);
+        image.Source = null;
+    }
     private async void LoadThumbnail(object sender, RoutedEventArgs? e)
     {
         var image = (Image)sender;
+        ReleaseCover(image);
+        if (image.DataContext is not BookRow { CoverPath: { } path } row)
+        {
+            image.Source = null;
+            return;
+        }
+        if (shelfZoom is { } zoom && zoom.IsAncestorOf(image))
+        {
+            if (zoomSource?.Cover is { } visibleCover) image.Source = visibleCover;
+            try
+            {
+                var detailed = await Task.Run(() => Covers.Load(path, 720));
+                if (image.IsLoaded && ReferenceEquals(image.DataContext, row)) image.Source = detailed;
+            }
+            catch (Exception) { /* The same generated jacket remains visible if artwork is unavailable. */ }
+            return;
+        }
+        if (thumbnails.TryGetValue(path, out var cached))
+        {
+            recentCovers.Remove(cached);
+            recentCovers.AddFirst(cached);
+            image.Source = cached.Value.Cover;
+            return;
+        }
         image.Source = null;
-        if (image.DataContext is not BookRow { CoverPath: { } path } row) return;
-        if (!thumbnails.TryGetValue(path, out var cover))
+        requestedCovers[image] = path;
+        coverDemand[path] = coverDemand.GetValueOrDefault(path) + 1;
+        // Coalesce rapid container recycling before queueing file IO.
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (windowClosed || !image.IsLoaded || !ReferenceEquals(image.DataContext, row)) return;
+        BitmapImage? cover;
+        if (thumbnails.TryGetValue(path, out cached)) cover = cached.Value.Cover;
+        else
         {
             if (!thumbnailLoads.TryGetValue(path, out var pending))
                 thumbnailLoads[path] = pending = DecodeThumbnailAsync(path);
@@ -321,17 +485,32 @@ public partial class MainWindow : Window
             catch (Exception) { return; }
             finally { if (thumbnailLoads.GetValueOrDefault(path) == pending) thumbnailLoads.Remove(path); }
         }
-        if (image.IsLoaded && ReferenceEquals(image.DataContext, row)) image.Source = cover;
+        if (image.IsLoaded && ReferenceEquals(image.DataContext, row))
+        {
+            ReleaseCover(image);
+            if (cover != null) image.Source = cover;
+        }
     }
 
-    private async Task<BitmapImage> DecodeThumbnailAsync(string path)
+    private async Task<BitmapImage?> DecodeThumbnailAsync(string path)
     {
         await thumbnailWorkers.WaitAsync();
         try
         {
+            // The last consumer may have scrolled offscreen while waiting for a worker.
+            if (windowClosed || !coverDemand.ContainsKey(path))
+                return null;
             var cover = await Task.Run(() => Covers.Load(path, 240));
-            if (thumbnails.Count >= 160) thumbnails.Remove(thumbnails.Keys.First());
-            return thumbnails[path] = cover;
+            static long Bytes(BitmapImage bitmap) => (long)bitmap.PixelWidth * bitmap.PixelHeight * 4;
+            thumbnailBytes += Bytes(cover);
+            thumbnails[path] = recentCovers.AddFirst((path, cover));
+            while ((thumbnailBytes > ThumbnailBudget || thumbnails.Count > 160) && recentCovers.Last is { } oldest)
+            {
+                thumbnailBytes -= Bytes(oldest.Value.Cover);
+                thumbnails.Remove(oldest.Value.Path);
+                recentCovers.RemoveLast();
+            }
+            return cover;
         }
         finally { thumbnailWorkers.Release(); }
     }
@@ -344,10 +523,12 @@ public partial class MainWindow : Window
         var version = ++genreVersion;
         try
         {
-            var names = await Task.Run(() => catalog.GetGenreFields().SelectMany(SplitGenres)
-                .Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray());
+            var (names, shelves) = await Task.Run(() => (catalog.GetGenreFields().SelectMany(SplitGenres)
+                .Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray(),
+                catalog.GetShelves().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToArray()));
             if (!IsLoaded || version != genreVersion) return;
             var selected = GenreFilter.SelectedIndex > 0 ? GenreFilter.SelectedItem as string : null;
+            var shelf = ShelfFilter.SelectedIndex > 0 ? ShelfFilter.SelectedItem as string : null;
             updatingGenres = true;
             try
             {
@@ -355,6 +536,10 @@ public partial class MainWindow : Window
                 GenreFilter.Items.Add("Жанр: все");
                 foreach (var name in names) GenreFilter.Items.Add(name);
                 GenreFilter.SelectedIndex = 1 + Array.FindIndex(names, name => StringComparer.CurrentCultureIgnoreCase.Equals(name, selected));
+                ShelfFilter.Items.Clear();
+                ShelfFilter.Items.Add("Полки");
+                foreach (var name in shelves) ShelfFilter.Items.Add(name);
+                ShelfFilter.SelectedIndex = 1 + Array.FindIndex(shelves, name => StringComparer.OrdinalIgnoreCase.Equals(name, shelf));
             }
             finally { updatingGenres = false; }
         }
@@ -391,6 +576,7 @@ public partial class MainWindow : Window
         var query = SearchBox.Text.Trim();
         var status = (StatusFilter.SelectedItem as StatusChoice)?.Value;
         var genre = GenreFilter.SelectedIndex > 0 ? GenreFilter.SelectedItem as string : null;
+        var shelf = ShelfFilter.SelectedIndex > 0 ? ShelfFilter.SelectedItem as string : null;
         var withFiles = WithFilesFilter.IsChecked == true;
         try
         {
@@ -398,6 +584,7 @@ public partial class MainWindow : Window
             {
                 var rows = catalog.Search(query, status, withFiles);
                 var matches = rows.Where(row => genre is null || SplitGenres(row.Genres).Contains(genre, StringComparer.CurrentCultureIgnoreCase))
+                    .Where(row => shelf is null || row.Shelves.Contains(shelf, StringComparer.OrdinalIgnoreCase))
                     .Select(row => new BookRow(row)).ToArray();
                 return (matches, query.Length == 0 && status is null && !withFiles ? rows.Count : catalog.Count());
             });
@@ -412,7 +599,12 @@ public partial class MainWindow : Window
             finally { updatingList = false; }
             if (BookList.SelectedItem is { } item) BookList.ScrollIntoView(item);
             ResultCount.Text = books.Length == total ? $"{total:N0} {BookCountWord(total)}" : $"{books.Length:N0} из {total:N0} книг";
-            var filtered = query.Length > 0 || status is not null || genre is not null || withFiles;
+            var filtered = query.Length > 0 || status is not null || genre is not null || withFiles || shelf is not null;
+            ShelfEmptyTitle.Text = filtered ? "На полке ничего не найдено" : "Книжная полка пока пуста";
+            ShelfEmptyHint.Text = filtered ? "Измените запрос или сбросьте фильтры." : "Добавьте книги, чтобы увидеть их здесь.";
+            ShelfReset.Visibility = Show(filtered);
+            if (BookList.SelectedItem is null) shelfCardOpen = false;
+            ApplyViewLayout();
             EmptyAddButton.Visibility = Show(books.Length == 0 && !filtered);
             ResetFiltersButton.Visibility = Show(books.Length == 0 && filtered);
             if (batchMode && books.Length > 0)
@@ -433,7 +625,7 @@ public partial class MainWindow : Window
             else
             {
                 EmptyStateTitle.Text = "Библиотека пуста";
-                EmptyStateHint.Text = "Здесь появятся ваши книги. Добавьте первую!";
+                EmptyStateHint.Text = "Добавьте первую книгу или перетащите файл из Проводника.";
             }
             ShowSelected();
         }
@@ -451,6 +643,7 @@ public partial class MainWindow : Window
         SearchBox.Clear();
         StatusFilter.SelectedIndex = 0;
         GenreFilter.SelectedIndex = 0;
+        ShelfFilter.SelectedIndex = 0;
         WithFilesFilter.IsChecked = false;
     }
 
@@ -472,6 +665,10 @@ public partial class MainWindow : Window
         if (batchMode)
         {
             BatchCount.Text = $"Выбрано: {BookList.SelectedItems.Count:N0}";
+            var allSelected = BookList.Items.Count > 0 && BookList.SelectedItems.Count == BookList.Items.Count;
+            BatchSelectAll.Content = allSelected ? "Снять выбор" : "Выбрать все";
+            BatchSelectAll.ToolTip = allSelected ? "Снять отметки со всех книг текущего списка" : "Выбрать все книги текущего списка с учётом поиска и фильтров";
+            BatchSelectAll.IsEnabled = BookList.Items.Count > 0;
             BatchDelete.IsEnabled = BookList.SelectedItems.Count > 0;
             if (BookList.Items.Count > 0)
             {
@@ -514,6 +711,8 @@ public partial class MainWindow : Window
         DescriptionSection.Visibility = Show(!string.IsNullOrWhiteSpace(book.Description));
         NotesText.Text = book.Notes;
         NotesSection.Visibility = Show(!string.IsNullOrWhiteSpace(book.Notes));
+        CardShelves.Text = book.Shelves.Count == 0 ? "" : $"Полки: {string.Join(" · ", book.Shelves)}";
+        CardShelves.Visibility = Show(book.Shelves.Count > 0);
         var attachments = book.Files.Select(file => new Attachment(file)).ToArray();
         Attachments.ItemsSource = attachments;
         NoAttachments.Visibility = Show(attachments.Length == 0);
@@ -574,10 +773,11 @@ public partial class MainWindow : Window
     }
     private void OpenAttachment(object sender, RoutedEventArgs e) { if (sender is FrameworkElement { DataContext: Attachment attachment }) OpenFile(attachment.File); }
 
-    private async Task EditAsync(Book book, bool isNew = false, bool openAttachments = false)
+    private async Task EditAsync(Book book, bool isNew = false, bool openAttachments = false, IReadOnlyList<string>? dropped = null, byte[]? embeddedCover = null)
     {
         var sources = metadataSources.Where(item => item.Toggle.IsChecked).Select(item => item.Source).ToArray();
-        var editor = new BookEditor(book, catalog.Save, sources, options.BooksFolder, openAttachments) { Owner = this };
+        var editor = new BookEditor(book, catalog.Save, sources, options.BooksFolder, openAttachments, dropped, embeddedCover,
+            ShelfFilter.Items.Cast<string>().Skip(1).ToArray(), isNew) { Owner = this };
         if (editor.ShowDialog() != true) return;
         await UpdateGenresAsync();
         if (isNew)
@@ -591,9 +791,50 @@ public partial class MainWindow : Window
     private async void AddBook(object sender, RoutedEventArgs e) => await EditAsync(new Book(), true);
     private async void EditBook(object sender, RoutedEventArgs e) { if (current is { } book) await EditAsync(book); }
     private async void ManageAttachments(object sender, RoutedEventArgs e) { if (current is { } book) await EditAsync(book, openAttachments: true); }
+
+    private bool processingDrop;
+
+    private void FileDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Effects = !batchMode && !processingDrop && (e.AllowedEffects & DragDropEffects.Copy) != 0 && DropPaths(e).Length > 0
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private static string[] DropPaths(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) is string[] paths
+        ? paths.Where(AttachmentFormats.IsSupported).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() : [];
+
+    private async void FileDrop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        if (batchMode || processingDrop || (e.AllowedEffects & DragDropEffects.Copy) == 0) return;
+        var paths = DropPaths(e);
+        if (paths.Length == 0) return;
+        e.Effects = DragDropEffects.Copy;
+        processingDrop = true;
+        try
+        {
+            if (ReferenceEquals(sender, DetailsPane) && current is { } book)
+                await EditAsync(book, openAttachments: true, dropped: paths);
+            else
+            {
+                foreach (var path in paths)
+                {
+                    var draft = await Task.Run(() => LocalBookMetadata.Read(path));
+                    if (windowClosed) break;
+                    await EditAsync(draft.Book, isNew: true, dropped: [path], embeddedCover: draft.Cover);
+                }
+            }
+        }
+        catch (Exception error) { if (!windowClosed) ShowError(error); }
+        finally { processingDrop = false; }
+    }
     private async void BookDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject target && ItemsControl.ContainerFromElement(BookList, target) is ListBoxItem { DataContext: BookRow item }
+        if (ShelfView.IsChecked != true && e.OriginalSource is DependencyObject target && ItemsControl.ContainerFromElement(BookList, target) is ListBoxItem { DataContext: BookRow item }
             && current is { } book && book.Id == item.Id) await EditAsync(book);
     }
 
@@ -609,7 +850,7 @@ public partial class MainWindow : Window
     {
         if (!(file.IsFolder ? Directory.Exists(file.Path) : File.Exists(file.Path)))
         {
-            LibraryDialog.Inform(this, file.IsFolder ? "Папка не найдена" : "Файл не найден", "Если вложение перенесли, обновите его в карточке книги.");
+            LibraryDialog.Inform(this, file.IsFolder ? "Папка не найдена" : "Файл не найден", "Если вложение перенесли, укажите новый путь в разделе «Настройки → Проверить вложения».");
             return;
         }
         try
@@ -633,10 +874,12 @@ internal sealed record BookRow(BookListItem Item)
 {
     public string? CoverPath => Item.CoverPath;
     public Guid Id => Item.Id;
+    public int? Pages => Item.Pages;
     public string Title => Item.Title;
     public string Authors => Item.Authors;
     public ReadingStatus Status => Item.Status;
     public string StatusLabel => StatusChoice.LabelFor(Status);
+    public string ShelfLabel => string.IsNullOrWhiteSpace(Authors) ? Title : $"{Title} — {Authors}";
     public string Initial => Title.Length == 0 ? "?" : StringInfo.GetNextTextElement(Title).ToUpperInvariant();
 
     private static readonly SolidColorBrush[] PalettePool = [

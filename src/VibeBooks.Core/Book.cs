@@ -25,6 +25,7 @@ public sealed record Book
     public string? CoverPath { get; init; }
     public IReadOnlyList<BookFile> Files { get; init; } = [];
     public IReadOnlyList<string> Sources { get; init; } = [];
+    public IReadOnlyList<string> Shelves { get; init; } = [];
     public string? LitResId { get; init; }
     public string? LitResUrl { get; init; }
 }
@@ -48,7 +49,14 @@ public sealed record BookFile(Guid Id, string Path)
     }
 }
 
-public sealed record BookListItem(Guid Id, string Title, string Authors, ReadingStatus Status, string? CoverPath = null, string Genres = "");
+public sealed record BookListItem(Guid Id, string Title, string Authors, ReadingStatus Status, string? CoverPath = null, string Genres = "")
+{
+    public IReadOnlyList<string> Shelves { get; init; } = [];
+    public int? Pages { get; init; }
+}
+
+public sealed record CatalogAttachment(Guid BookId, string BookTitle, BookFile File);
+public sealed record AttachmentRepair(CatalogAttachment Attachment, string NewPath);
 
 public sealed record CatalogStatistics(int Total, int WithFiles, int Planned, int Reading, int Finished);
 
@@ -56,6 +64,7 @@ public interface ICatalog
 {
     IReadOnlyList<BookListItem> Search(string query, ReadingStatus? status = null, bool withFiles = false);
     IReadOnlyList<string> GetGenreFields();
+    IReadOnlyList<string> GetShelves() => [];
     int Count();
     CatalogStatistics GetStatistics();
     Book? Get(Guid id);
@@ -66,4 +75,9 @@ public interface ICatalog
     LitResImportResult ImportLitRes(IReadOnlyCollection<LitResBook> books);
     void Backup(string destination);
     int RestoreBackup(string source);
+    IReadOnlyList<LibraryActivity> GetActivity(ActivityKind? kind = null, long before = long.MaxValue, int limit = 100);
+    IReadOnlyList<CatalogAttachment> GetAttachments() => [];
+    int RepairAttachments(IReadOnlyCollection<AttachmentRepair> repairs) => throw new NotSupportedException();
+    IReadOnlyList<LibraryActivity> GetHistory(HistoryQuery query) => GetActivity(query.Kind, query.Before, query.Limit);
+    HistorySummary GetHistorySummary(DateTimeOffset from, DateTimeOffset until) => new(0, 0, 0);
 }

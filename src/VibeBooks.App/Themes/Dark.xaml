@@ -17,6 +17,14 @@
   <SolidColorBrush x:Key="DangerSoft" Color="#2A1C1D" />
   <SolidColorBrush x:Key="Hover" Color="#232F32" />
   <SolidColorBrush x:Key="Clear" Color="Transparent" />
+  <LinearGradientBrush x:Key="ShelfNiche" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#101F20" /><GradientStop Color="#243A38" Offset="0.36" /><GradientStop Color="#1C2D2D" Offset="0.82" /><GradientStop Color="#142322" Offset="1" /></LinearGradientBrush>
+  <LinearGradientBrush x:Key="ShelfDeck" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#504039" /><GradientStop Color="#786052" Offset="1" /></LinearGradientBrush>
+  <LinearGradientBrush x:Key="ShelfLedge" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#604A3E" /><GradientStop Color="#49382F" Offset="1" /></LinearGradientBrush>
+  <SolidColorBrush x:Key="ShelfEdge" Color="#9A7E65" />
+  <SolidColorBrush x:Key="ShelfGroove" Color="#30251F" />
+  <LinearGradientBrush x:Key="ShelfInlay" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#695636" /><GradientStop Color="#C2A677" Offset=".32" /><GradientStop Color="#93774B" Offset=".74" /><GradientStop Color="#59482F" Offset="1" />
+  </LinearGradientBrush>
   <LinearGradientBrush x:Key="CoverFill" StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#246D59" /><GradientStop Color="#183A32" Offset="1" /></LinearGradientBrush>
   <SolidColorBrush x:Key="CoverInk" Color="#FFFFFF" />
   <DropShadowEffect x:Key="PanelShadow" Color="#000000" Opacity="0.38" BlurRadius="20" ShadowDepth="4" Direction="270" />

@@ -23,14 +23,14 @@
       <Border x:Name="Toolbar" DockPanel.Dock="Top" Style="{StaticResource InsetPanel}" Margin="0,0,0,12">
         <Grid>
           <DockPanel x:Name="LinkActions">
-            <Button DockPanel.Dock="Right" Content="Массовый импорт…" Style="{StaticResource Ghost}" Height="38" Click="BulkClick" />
-            <Button Content="Открыть покупки в браузере" Height="38" HorizontalAlignment="Left" Click="OpenPurchasesClick" />
+            <Button DockPanel.Dock="Right" Content="Массовый импорт…" Style="{StaticResource Ghost}" Click="BulkClick" />
+            <Button Content="Открыть покупки в браузере" HorizontalAlignment="Left" Click="OpenPurchasesClick" />
           </DockPanel>
           <DockPanel x:Name="PreviewActions" Visibility="Collapsed">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-              <Button x:Name="FieldsButton" Content="Поля импорта…" Height="38" Margin="0,0,8,0" Click="FieldsClick" />
-              <Button Content="Выбрать все" Height="38" Click="SelectAllClick" />
-              <Button Content="Снять выбор" Height="38" Margin="8,0,0,0" Click="ClearSelectionClick" />
+              <Button x:Name="FieldsButton" Content="Поля импорта…" Margin="0,0,8,0" Click="FieldsClick" />
+              <Button Content="Выбрать все" Click="SelectAllClick" />
+              <Button Content="Снять выбор" Margin="8,0,0,0" Click="ClearSelectionClick" />
             </StackPanel>
             <TextBlock x:Name="SelectionText" Style="{StaticResource SupportingText}" VerticalAlignment="Center" Margin="4,0,8,0" />
           </DockPanel>

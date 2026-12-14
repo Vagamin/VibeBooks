@@ -15,20 +15,25 @@ public sealed class BookEditor : Window
     private readonly Action<Book> save;
     private readonly string booksFolder;
     private readonly Dictionary<string, TextBox> fields = [];
-    private readonly ComboBox status = new() { ItemsSource = StatusChoice.Values, MinHeight = 34 };
+    private readonly ComboBox status = new() { ItemsSource = StatusChoice.Values };
     private readonly ObservableCollection<BookFile> files;
     private string? coverPath;
+    private byte[]? embeddedCover;
     private readonly Image coverPreview = new() { Width = 86, Height = 116, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 8) };
 
-    public BookEditor(Book book, Action<Book> save, IReadOnlyList<IMetadataSource> sources, string booksFolder, bool openAttachments = false)
+    public BookEditor(Book book, Action<Book> save, IReadOnlyList<IMetadataSource> sources, string booksFolder, bool openAttachments = false,
+        IReadOnlyList<string>? dropped = null, byte[]? embeddedCover = null, IReadOnlyList<string>? shelves = null, bool isNew = false)
     {
         this.book = book;
         this.save = save;
         this.booksFolder = booksFolder;
         files = new(book.Files);
+        foreach (var path in dropped ?? []) AddAttachment(path, isFolder: false);
+        this.embeddedCover = embeddedCover;
         coverPath = book.CoverPath;
         Style = (Style)FindResource("LibraryWindow");
-        Title = book.Title.Length == 0 ? "Добавить книгу — VibeBooks" : "Редактировать книгу — VibeBooks";
+        isNew |= book.Title.Length == 0;
+        Title = isNew ? "Добавить книгу — VibeBooks" : "Редактировать книгу — VibeBooks";
         Width = 650;
         Height = 720;
         MinWidth = 460;
@@ -36,13 +41,13 @@ public sealed class BookEditor : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         SourceInitialized += (_, _) => MainWindow.ApplyDarkTitleBar(this);
-        var root = new DockPanel { Margin = new Thickness(22, 16, 22, 18) };
+        var root = new DockPanel { Margin = new Thickness(24, 16, 24, 0) };
         Content = root;
-        var heading = new TextBlock { Text = book.Title.Length == 0 ? "Новая книга" : "Редактирование книги", Style = (Style)FindResource("ScreenTitle"), Margin = new Thickness(0, 0, 0, 16) };
+        var heading = new TextBlock { Text = isNew ? "Новая книга" : "Редактирование книги", Style = (Style)FindResource("ScreenTitle"), Margin = new Thickness(0, 0, 0, 16) };
         DockPanel.SetDock(heading, Dock.Top);
         root.Children.Add(heading);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var footer = new Border { Style = (Style)FindResource("DialogFooter"), Margin = new Thickness(-22, 14, -22, -18), Child = actions };
+        var footer = new Border { Style = (Style)FindResource("DialogFooter"), Margin = new Thickness(-24, 12, -24, 0), Child = actions };
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
         actions.Children.Add(new Button { Content = "Отмена", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) });
@@ -78,7 +83,7 @@ public sealed class BookEditor : Window
         var coverActions = new WrapPanel();
         general.Children.Add(coverActions);
         var chooseCover = new Button { Content = "Выбрать обложку", Margin = new Thickness(0, 0, 8, 4) };
-        var removeCover = new Button { Content = "Убрать обложку", Margin = new Thickness(0, 0, 0, 4), IsEnabled = coverPath is not null };
+        var removeCover = new Button { Content = "Убрать обложку", Margin = new Thickness(0, 0, 0, 4), IsEnabled = coverPath is not null || embeddedCover is not null };
         coverActions.Children.Add(chooseCover);
         coverActions.Children.Add(removeCover);
         chooseCover.Click += (_, _) =>
@@ -89,6 +94,7 @@ public sealed class BookEditor : Window
             {
                 coverPreview.Source = Covers.Load(picker.FileName);
                 coverPath = picker.FileName;
+                this.embeddedCover = null;
                 coverPreview.Visibility = Visibility.Visible;
                 removeCover.IsEnabled = true;
             }
@@ -97,11 +103,17 @@ public sealed class BookEditor : Window
         removeCover.Click += (_, _) =>
         {
             coverPath = null;
+            this.embeddedCover = null;
             coverPreview.Source = null;
             coverPreview.Visibility = Visibility.Collapsed;
             removeCover.IsEnabled = false;
         };
         coverPreview.Visibility = Visibility.Collapsed;
+        if (embeddedCover is not null)
+        {
+            try { coverPreview.Source = Covers.Load(embeddedCover); coverPreview.Visibility = Visibility.Visible; }
+            catch (Exception) { this.embeddedCover = null; removeCover.IsEnabled = coverPath is not null; }
+        }
 
         var edition = NewTab(tabs, "Издание");
         AddField(edition, "ISBN", nameof(Book.Isbn), book.Isbn, hint: "Номер конкретного издания: обычно указан рядом со штрихкодом или на странице с выходными данными.");
@@ -114,6 +126,20 @@ public sealed class BookEditor : Window
         var personal = NewTab(tabs, "Моя библиотека");
         status.SelectedItem = StatusChoice.Values.FirstOrDefault(choice => choice.Value == book.Status) ?? StatusChoice.Values[0];
         AddLabel(personal, "Статус чтения", status);
+        AddField(personal, "Мои полки", nameof(Book.Shelves), string.Join("; ", book.Shelves),
+            hint: "Перечислите полки через точку с запятой: На отпуск; Перечитать. Новые названия появятся в фильтре каталога.");
+        if (shelves?.Count > 0)
+        {
+            var picker = new ComboBox { ItemsSource = shelves, Margin = new Thickness(0, 0, 0, 12) };
+            AddLabel(personal, "Добавить на существующую полку", picker);
+            picker.SelectionChanged += (_, _) =>
+            {
+                if (picker.SelectedItem is not string shelf) return;
+                var input = fields[nameof(Book.Shelves)];
+                input.Text = string.Join("; ", BookSources.Normalize(input.Text.Split(';').Append(shelf)));
+                picker.SelectedIndex = -1;
+            };
+        }
         AddField(personal, "Оценка (от 1 до 5)", nameof(Book.Rating), book.Rating?.ToString());
         AddField(personal, "Расположение экземпляра", nameof(Book.Location), book.Location, hint: "Где искать ваш экземпляр, например: «Дома, полка 2» или «Одолжил Анне». Путь к электронному файлу указывать здесь не нужно.");
         AddField(personal, "Заметки", nameof(Book.Notes), book.Notes, multiline: true, hint: "Ваши личные заметки, цитаты или впечатления. Краткое описание книги можно добавить в «Аннотацию».");
@@ -257,9 +283,11 @@ public sealed class BookEditor : Window
                 EditionFormat = Field(nameof(Book.EditionFormat)),
                 Status = (status.SelectedItem as StatusChoice)?.Value ?? ReadingStatus.Planned,
                 Rating = Number(nameof(Book.Rating), "Оценка", 5), Location = Field(nameof(Book.Location)), Notes = Field(nameof(Book.Notes)), Files = files.ToArray(),
-                Sources = BookSources.Normalize(Field(nameof(Book.Sources)).Split(';'))
+                 Sources = BookSources.Normalize(Field(nameof(Book.Sources)).Split(';')),
+                 Shelves = BookSources.Normalize(Field(nameof(Book.Shelves)).Split(';'))
             };
             var chosenCover = coverPath;
+            var chosenEmbedded = embeddedCover;
             await Task.Run(() =>
             {
                 var existing = book.Files.Select(file => file.Id).ToHashSet();
@@ -277,7 +305,8 @@ public sealed class BookEditor : Window
                     }
                     return file with { Path = target };
                 }).ToArray();
-                if (chosenCover is not null && !string.Equals(chosenCover, book.CoverPath, StringComparison.OrdinalIgnoreCase)) newCover = Covers.Store(chosenCover);
+                if (chosenEmbedded is not null) newCover = Covers.Store(chosenEmbedded);
+                else if (chosenCover is not null && !string.Equals(chosenCover, book.CoverPath, StringComparison.OrdinalIgnoreCase)) newCover = Covers.Store(chosenCover);
                 save(changes with { CoverPath = newCover ?? chosenCover, Files = attachments });
             });
         }

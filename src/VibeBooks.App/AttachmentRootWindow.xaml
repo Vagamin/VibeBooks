@@ -1,0 +1,25 @@
+<Window x:Class="VibeBooks.App.AttachmentRootWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Замена папки в путях" Style="{StaticResource LibraryWindow}" Width="610" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Отмена" IsCancel="True" Margin="0,0,8,0" />
+        <Button Content="Предпросмотр" IsDefault="True" Style="{StaticResource Primary}" Click="ConfirmClick" />
+      </StackPanel>
+    </Border>
+    <StackPanel Margin="24,20,24,16">
+      <TextBlock Text="Замена папки в путях" Style="{StaticResource ScreenTitle}" />
+      <TextBlock Text="Вложение будет предложено к замене, только если его можно найти по тому же относительному пути в новой папке." Style="{StaticResource SupportingText}" Margin="0,4,0,12" />
+      <Label Content="Старая папка" Target="{Binding ElementName=OldPath}" />
+      <TextBox x:Name="OldPath" Margin="0,0,0,10" />
+      <Label Content="Новая папка" Target="{Binding ElementName=NewPath}" />
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Обзор…" Margin="8,0,0,0" Click="BrowseClick" />
+        <TextBox x:Name="NewPath" />
+      </DockPanel>
+    </StackPanel>
+  </DockPanel>
+</Window>

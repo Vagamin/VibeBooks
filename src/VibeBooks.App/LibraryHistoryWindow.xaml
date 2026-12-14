@@ -1,0 +1,133 @@
+<Window x:Class="VibeBooks.App.LibraryHistoryWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="История библиотеки" Style="{StaticResource LibraryWindow}" Width="760" Height="690"
+        MinWidth="460" MinHeight="490" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Resources>
+    <DataTemplate x:Key="MetricFace">
+      <DockPanel>
+          <Path DockPanel.Dock="Left" Data="{Binding Icon}" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" Margin="0,0,6,0"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" />
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" FontWeight="SemiBold" Margin="4,0,0,0" VerticalAlignment="Center" TextWrapping="NoWrap" />
+          <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource Quiet}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+    </DataTemplate>
+    <Style x:Key="HistoryMetricCard" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="ContentTemplate" Value="{StaticResource MetricFace}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Tile" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                    CornerRadius="{StaticResource ControlRadius}" Padding="8,4" SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+              <Trigger Property="Tag" Value="Active">
+                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource AccentSoft}" />
+                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Accent}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Opacity" Value="0.79" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MonthNavigation" TargetType="Button" BasedOn="{StaticResource CompactIconButton}">
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+  </Window.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource DialogFooter}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Закрыть" IsCancel="True" Margin="8,0,0,0" />
+        <Button x:Name="More" Content="Показать ещё" Click="MoreClick" HorizontalAlignment="Left" Visibility="Collapsed" />
+      </DockPanel>
+    </Border>
+    <DockPanel Margin="24,20,24,16">
+      <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <TextBlock Text="История библиотеки" Style="{StaticResource ScreenTitle}" />
+        <TextBlock Text="Что происходило с вашей коллекцией" Style="{StaticResource SupportingText}" Margin="0,3,0,15" />
+        <DockPanel Margin="0,0,0,8">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="‹" Style="{StaticResource MonthNavigation}" Click="PreviousMonth" ToolTip="Предыдущий месяц" AutomationProperties.Name="Предыдущий месяц" />
+            <TextBlock x:Name="MonthTitle" MinWidth="114" Margin="8,0" VerticalAlignment="Center" TextAlignment="Center" FontSize="13" />
+            <Button x:Name="NextMonthButton" Content="›" Style="{StaticResource MonthNavigation}" Click="NextMonth" ToolTip="Следующий месяц" AutomationProperties.Name="Следующий месяц" />
+          </StackPanel>
+          <TextBlock Text="Мой месяц" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+        </DockPanel>
+        <UniformGrid Columns="3" Width="384" HorizontalAlignment="Left" Margin="0,0,0,16">
+          <Button x:Name="FinishedMetric" Style="{StaticResource HistoryMetricCard}" Click="MetricClick" Margin="0,0,8,0" />
+          <Button x:Name="AddedMetric" Style="{StaticResource HistoryMetricCard}" Click="MetricClick" Margin="0,0,8,0" />
+          <Button x:Name="FilesMetric" Style="{StaticResource HistoryMetricCard}" Click="MetricClick" Margin="0,0,8,0" />
+        </UniformGrid>
+        <DockPanel>
+           <ComboBox x:Name="KindPicker" DockPanel.Dock="Right" Width="178" Style="{StaticResource CompactFilter}" ItemTemplate="{x:Null}"
+                    AutomationProperties.Name="Вид события" DisplayMemberPath="Label" SelectionChanged="FilterChanged" />
+          <Button x:Name="BackToHistory" DockPanel.Dock="Right" Content="← Ко всей ленте" Click="BackClick" Visibility="Collapsed"
+                  Style="{StaticResource OpenLink}" />
+          <TextBlock Text="Лента событий" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+        </DockPanel>
+        <TextBlock x:Name="Scope" Style="{StaticResource SupportingText}" Margin="0,4,0,0" />
+      </StackPanel>
+      <Grid>
+        <ListBox x:Name="Events" AutomationProperties.Name="События библиотеки" Background="Transparent" BorderThickness="0"
+                 MouseDoubleClick="EventDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+                 VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Margin" Value="0,0,4,2" />
+            </Style>
+          </ListBox.ItemContainerStyle>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel>
+                <DockPanel Visibility="{Binding DayVisibility}" Margin="0,9,0,4">
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding DayHeading}" Style="{StaticResource Section}" Margin="0,0,12,0" />
+                  <Border Height="1" Background="{DynamicResource Line}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid Margin="0,4,0,4">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                  <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="3,8,0,0">
+                    <Path Data="{Binding Icon}" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <Border Grid.Column="1" Style="{StaticResource InsetPanel}" Padding="10,7">
+                    <StackPanel>
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource Quiet}" Margin="8,0,0,0" />
+                        <TextBlock Text="{Binding Action}" FontSize="12" Foreground="{DynamicResource Quiet}" />
+                      </DockPanel>
+                      <DockPanel Margin="0,2,0,0">
+                        <Button x:Name="OpenBook" DockPanel.Dock="Right" Content="К карточке →" Style="{StaticResource OpenLink}"
+                                Visibility="{Binding CardLinkVisibility}" Click="OpenClick" Margin="8,0,0,0" VerticalAlignment="Center"
+                                AutomationProperties.Name="{Binding CardLinkName}" />
+                        <Button DockPanel.Dock="Right" Content="Подробности →" Style="{StaticResource OpenLink}"
+                                Visibility="{Binding BatchVisibility}" Click="BatchClick" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      </DockPanel>
+                      <TextBlock Text="{Binding Details}" Visibility="{Binding DetailVisibility}" Style="{StaticResource SupportingText}" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel x:Name="EmptyState" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="320" Margin="12">
+          <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" Margin="0,0,0,10" HorizontalAlignment="Center">
+            <Path Data="M10,2 A8,8 0 1 1 9.99,2 M10,6 V10 L13,12" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"
+                  StrokeStartLineCap="Round" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <TextBlock x:Name="HintTitle" TextAlignment="Center" FontWeight="SemiBold" Margin="0,0,0,3" />
+          <TextBlock x:Name="Hint" TextAlignment="Center" Style="{StaticResource SupportingText}" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+      </Grid>
+    </DockPanel>
+  </DockPanel>
+</Window>

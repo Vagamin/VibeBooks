@@ -5,8 +5,9 @@ using VibeBooks.Core;
 
 namespace VibeBooks.Storage;
 
-public sealed class SqliteCatalog : ICatalog
+public sealed partial class SqliteCatalog : ICatalog
 {
+    private const int SchemaVersion = 3;
     static SqliteCatalog() => SQLitePCL.Batteries_V2.Init();
 
     private readonly string connectionString;
@@ -42,8 +43,28 @@ public sealed class SqliteCatalog : ICatalog
                     PRAGMA user_version = 1;
                     """;
                 command.ExecuteNonQuery();
-                break;
+                goto case 1;
             case 1:
+                command.CommandText = """
+                    CREATE TABLE activity (
+                        id INTEGER PRIMARY KEY, at_ms INTEGER NOT NULL, kind INTEGER NOT NULL, book_id TEXT,
+                        title TEXT NOT NULL, authors TEXT NOT NULL, detail TEXT NOT NULL, status INTEGER
+                    );
+                    CREATE INDEX activity_kind_id ON activity(kind, id);
+                    PRAGMA user_version = 2;
+                    """;
+                command.ExecuteNonQuery();
+                goto case 2;
+            case 2:
+                command.CommandText = """
+                    ALTER TABLE activity ADD COLUMN batch_id TEXT;
+                    CREATE INDEX activity_batch_id ON activity(batch_id, id);
+                    CREATE INDEX activity_date ON activity(at_ms);
+                    PRAGMA user_version = 3;
+                    """;
+                command.ExecuteNonQuery();
+                break;
+            case SchemaVersion:
                 break;
             default:
                 throw new InvalidOperationException("Каталог создан более новой версией VibeBooks.");
@@ -75,12 +96,16 @@ public sealed class SqliteCatalog : ICatalog
         }
         if (withFiles) clauses.Add("json_array_length(details, '$.Files') > 0");
         var where = clauses.Count == 0 ? "" : " WHERE " + string.Join(" AND ", clauses);
-        command.CommandText = "SELECT id, title, authors, status, json_extract(details, '$.CoverPath'), json_extract(details, '$.Genres') FROM books" + where + " ORDER BY title_key, authors_key, id";
+        command.CommandText = "SELECT id, title, authors, status, json_extract(details, '$.CoverPath'), json_extract(details, '$.Genres'), json_extract(details, '$.Shelves'), json_extract(details, '$.Pages') FROM books" + where + " ORDER BY title_key, authors_key, id";
         using var reader = command.ExecuteReader();
         var books = new List<BookListItem>();
         while (reader.Read())
             books.Add(new(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2), (ReadingStatus)reader.GetInt32(3),
-                reader.IsDBNull(4) ? null : ResolvePath(reader.GetString(4)), reader.IsDBNull(5) ? "" : reader.GetString(5)));
+                reader.IsDBNull(4) ? null : ResolvePath(reader.GetString(4)), reader.IsDBNull(5) ? "" : reader.GetString(5))
+            {
+                Shelves = reader.IsDBNull(6) || reader.GetString(6) is "[]" ? [] : JsonSerializer.Deserialize<string[]>(reader.GetString(6)) ?? [],
+                Pages = reader.GetValue(7) is long pages && pages is > 0 and <= int.MaxValue ? (int)pages : null
+            });
         return books;
     }
 
@@ -90,6 +115,17 @@ public sealed class SqliteCatalog : ICatalog
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM books";
         return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    public IReadOnlyList<string> GetShelves()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DISTINCT shelf.value FROM books, json_each(books.details, '$.Shelves') AS shelf WHERE shelf.type = 'text'";
+        using var reader = command.ExecuteReader();
+        var names = new List<string>();
+        while (reader.Read()) names.Add(reader.GetString(0));
+        return names;
     }
 
     public IReadOnlyList<string> GetGenreFields()
@@ -132,14 +168,19 @@ public sealed class SqliteCatalog : ICatalog
     public void Save(Book book)
     {
         using var connection = Open();
+        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var previous = FindBook(command, book.Id);
         Save(command, book);
+        RecordChanges(command, previous, book, imported: false);
+        transaction.Commit();
     }
 
     private void Save(SqliteCommand command, Book book)
     {
         if (string.IsNullOrWhiteSpace(book.Title)) throw new ArgumentException("Укажите название книги.");
-        book = book with { Title = book.Title.Trim(), Sources = BookSources.Normalize(book.Sources) };
+        book = book with { Title = book.Title.Trim(), Sources = BookSources.Normalize(book.Sources), Shelves = BookSources.Normalize(book.Shelves) };
         command.Parameters.Clear();
         command.CommandText = """
             INSERT INTO books (id, title, authors, title_key, authors_key, isbn_key, status, details)
@@ -168,13 +209,12 @@ public sealed class SqliteCatalog : ICatalog
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "DELETE FROM books WHERE id = $id";
-        var parameter = command.Parameters.Add("$id", SqliteType.Text);
-        command.Prepare();
         foreach (var id in ids.Distinct())
         {
-            parameter.Value = id.ToString();
+            if (FindBook(command, id) is not { } book) continue;
+            command.CommandText = "DELETE FROM books WHERE id = $id";
             command.ExecuteNonQuery();
+            AppendActivity(command, ActivityKind.Deleted, book);
         }
         transaction.Commit();
     }
@@ -191,7 +231,10 @@ public sealed class SqliteCatalog : ICatalog
         if (command.ExecuteScalar() is not string json || ReadBook(json) is not { } book) return false;
         var merged = BookSources.Normalize(book.Sources.Concat(sources));
         if (!merged.SequenceEqual(book.Sources))
+        {
             UpdateDetails(command, book with { Sources = merged });
+            AppendActivity(command, ActivityKind.Edited, book);
+        }
         transaction.Commit();
         return true;
     }
@@ -258,6 +301,8 @@ public sealed class SqliteCatalog : ICatalog
             return item.CoverPath;
         }
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        Guid? batch = books.Select(b => b.Id).Distinct().Skip(1).Any() ? Guid.NewGuid() : null;
+        var changedBooks = 0;
         var incoming = books.GroupBy(b => (Key(b.Title), Key(b.Authors), b.Format))
             .ToDictionary(g => g.Key, g => g.Select(b => b.Id).Distinct().Count());
         foreach (var item in books)
@@ -275,7 +320,10 @@ public sealed class SqliteCatalog : ICatalog
                 if (!sourceChanged && enriched == existing && cover == existing.CoverPath && url == existing.LitResUrl) unchanged++;
                 else
                 {
-                    Save(command, enriched with { Sources = sources, CoverPath = cover, LitResUrl = url });
+                    var changed = enriched with { Sources = sources, CoverPath = cover, LitResUrl = url };
+                    Save(command, changed);
+                    RecordChanges(command, existing, changed, imported: true, batch);
+                    changedBooks++;
                     if (sourceChanged) linked++;
                     else if (cover != existing.CoverPath && enriched == existing && url == existing.LitResUrl) updatedCoversOnly++;
                 }
@@ -291,19 +339,27 @@ public sealed class SqliteCatalog : ICatalog
                 if (matches.Length == 1)
                 {
                     var book = matches[0];
-                    Save(command, Enrich(book, item) with { LitResId = item.Id, LitResUrl = item.PageUrl ?? book.LitResUrl, CoverPath = ApplyCover(item, book.CoverPath), Sources = BookSources.Normalize(book.Sources.Append("Литрес")) });
+                    var changed = Enrich(book, item) with { LitResId = item.Id, LitResUrl = item.PageUrl ?? book.LitResUrl, CoverPath = ApplyCover(item, book.CoverPath), Sources = BookSources.Normalize(book.Sources.Append("Литрес")) };
+                    Save(command, changed);
+                    RecordChanges(command, book, changed, imported: true, batch);
+                    changedBooks++;
                     candidates.Remove(book);
                     linked++;
                     continue;
                 }
             }
 
-            Save(command, new Book { LitResId = item.Id, LitResUrl = item.PageUrl, Title = item.Title, Authors = item.Authors,
+            var imported = new Book { LitResId = item.Id, LitResUrl = item.PageUrl, Title = item.Title, Authors = item.Authors,
                  EditionFormat = item.Format, CoverPath = ApplyCover(item), Sources = ["Литрес"],
                  Description = item.Description, Isbn = item.Isbn, Publisher = item.Publisher, Language = item.Language, Year = item.Year, Pages = item.Pages,
-                 Status = item.Status ?? ReadingStatus.Planned });
+                 Status = item.Status ?? ReadingStatus.Planned };
+            Save(command, imported);
+            RecordChanges(command, null, imported, imported: true, batch);
+            changedBooks++;
             added++;
         }
+        if (batch.HasValue && changedBooks > 0)
+            AppendActivity(command, ActivityKind.ImportBatch, detail: $"Добавлено: {added} · Обновлено: {changedBooks - added}", batch: batch);
         transaction.Commit();
         return new(added, linked, unchanged, ambiguous) { UpdatedCoversOnly = updatedCoversOnly, UpdatedLinks = updatedLinks, UpdatedMetadata = updatedMetadata, UpdatedStatuses = updatedStatuses,
             SavedCovers = savedCovers.Count == 0 ? Array.Empty<string>() : savedCovers.ToArray() };
@@ -350,7 +406,7 @@ public sealed class SqliteCatalog : ICatalog
         if (string.Equals(source, live, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new InvalidDataException("Выберите резервную копию, а не текущую базу каталога.");
 
-        var books = ReadBackup(source);
+        var (books, activity) = ReadBackup(source);
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
@@ -358,11 +414,19 @@ public sealed class SqliteCatalog : ICatalog
         command.CommandText = "DELETE FROM books";
         command.ExecuteNonQuery();
         foreach (var book in books) Save(command, book);
+        if (activity is not null)
+        {
+            command.Parameters.Clear();
+            command.CommandText = "DELETE FROM activity";
+            command.ExecuteNonQuery();
+            foreach (var item in activity) InsertActivity(command, item);
+        }
+        AppendActivity(command, ActivityKind.Restored, detail: books.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         transaction.Commit();
         return books.Count;
     }
 
-    private List<Book> ReadBackup(string source)
+    private (List<Book>, List<LibraryActivity>?) ReadBackup(string source)
     {
         const string invalid = "Выбранный файл не является исправной резервной копией каталога VibeBooks.";
         try
@@ -376,8 +440,8 @@ public sealed class SqliteCatalog : ICatalog
             command.ExecuteNonQuery();
             command.CommandText = "PRAGMA user_version";
             var version = Convert.ToInt32(command.ExecuteScalar());
-            if (version > 1) throw new InvalidDataException("Копия создана более новой версией VibeBooks. Обновите программу и повторите восстановление.");
-            if (version != 1) throw new InvalidDataException(invalid);
+            if (version > SchemaVersion) throw new InvalidDataException("Копия создана более новой версией VibeBooks. Обновите программу и повторите восстановление.");
+            if (version < 1) throw new InvalidDataException(invalid);
             command.CommandText = "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND name = 'books' AND type = 'table'";
             if (Convert.ToInt32(command.ExecuteScalar()) != 1) throw new InvalidDataException(invalid);
             command.CommandText = "PRAGMA quick_check(1)";
@@ -393,12 +457,15 @@ public sealed class SqliteCatalog : ICatalog
                     string.IsNullOrWhiteSpace(book.Title) || book.Title != reader.GetString(1) || book.Authors != reader.GetString(2) ||
                     !Enum.IsDefined(book.Status) || (int)book.Status != reader.GetInt64(6) || book.Isbn is null ||
                     book.Sources is null || book.Sources.Any(s => s is null) || book.Files is null || book.Files.Any(f => f is null || string.IsNullOrWhiteSpace(f.Path)) ||
-                    book.Genres is null || book.Translators is null || book.EditionFormat is null)
+                     book.Genres is null || book.Translators is null || book.EditionFormat is null || book.Shelves is null || book.Shelves.Any(s => s is null))
                     throw new InvalidDataException(invalid);
                 // Relative paths belong to the destination data folder, not the folder containing the backup.
                 books.Add(portableRoot is null ? book : MapPaths(book, ResolvePath));
             }
-            return books;
+            reader.Close();
+            if (version == 1) return (books, null);
+            command.CommandText = $"SELECT id, at_ms, kind, book_id, title, authors, detail, status, {(version == 2 ? "NULL" : "batch_id")}, 0 FROM main.activity ORDER BY id";
+            return (books, ReadActivity(command));
         }
         catch (Exception error) when (error is SqliteException or JsonException or ArgumentException or InvalidOperationException)
         {
