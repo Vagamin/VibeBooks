@@ -343,6 +343,69 @@ public sealed class SqliteCatalog : ICatalog
 
     public void Backup(string destination) => Backup(Open, destination);
 
+    public int RestoreBackup(string source)
+    {
+        source = Path.GetFullPath(source);
+        var live = new SqliteConnectionStringBuilder(connectionString).DataSource;
+        if (string.Equals(source, live, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidDataException("Выберите резервную копию, а не текущую базу каталога.");
+
+        var books = ReadBackup(source);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM books";
+        command.ExecuteNonQuery();
+        foreach (var book in books) Save(command, book);
+        transaction.Commit();
+        return books.Count;
+    }
+
+    private List<Book> ReadBackup(string source)
+    {
+        const string invalid = "Выбранный файл не является исправной резервной копией каталога VibeBooks.";
+        try
+        {
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            connection.Open();
+            using var transaction = connection.BeginTransaction(deferred: true);
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA trusted_schema = OFF";
+            command.ExecuteNonQuery();
+            command.CommandText = "PRAGMA user_version";
+            var version = Convert.ToInt32(command.ExecuteScalar());
+            if (version > 1) throw new InvalidDataException("Копия создана более новой версией VibeBooks. Обновите программу и повторите восстановление.");
+            if (version != 1) throw new InvalidDataException(invalid);
+            command.CommandText = "SELECT count(*) FROM pragma_table_list WHERE schema = 'main' AND name = 'books' AND type = 'table'";
+            if (Convert.ToInt32(command.ExecuteScalar()) != 1) throw new InvalidDataException(invalid);
+            command.CommandText = "PRAGMA quick_check(1)";
+            if (!Equals(command.ExecuteScalar(), "ok")) throw new InvalidDataException(invalid);
+            command.CommandText = "SELECT id, title, authors, title_key, authors_key, isbn_key, status, details FROM main.books";
+            using var reader = command.ExecuteReader();
+            var books = new List<Book>();
+            var ids = new HashSet<Guid>();
+            while (reader.Read())
+            {
+                var book = JsonSerializer.Deserialize<Book>(reader.GetString(7));
+                if (book is null || !Guid.TryParse(reader.GetString(0), out var id) || id == Guid.Empty || book.Id != id || !ids.Add(id) ||
+                    string.IsNullOrWhiteSpace(book.Title) || book.Title != reader.GetString(1) || book.Authors != reader.GetString(2) ||
+                    !Enum.IsDefined(book.Status) || (int)book.Status != reader.GetInt64(6) || book.Isbn is null ||
+                    book.Sources is null || book.Sources.Any(s => s is null) || book.Files is null || book.Files.Any(f => f is null || string.IsNullOrWhiteSpace(f.Path)) ||
+                    book.Genres is null || book.Translators is null || book.EditionFormat is null)
+                    throw new InvalidDataException(invalid);
+                // Relative paths belong to the destination data folder, not the folder containing the backup.
+                books.Add(portableRoot is null ? book : MapPaths(book, ResolvePath));
+            }
+            return books;
+        }
+        catch (Exception error) when (error is SqliteException or JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw new InvalidDataException(invalid, error);
+        }
+    }
+
     public static void CopyDatabase(string source, string destination) => Backup(() =>
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());

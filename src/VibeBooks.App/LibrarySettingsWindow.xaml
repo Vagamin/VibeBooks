@@ -46,7 +46,10 @@
               <Button DockPanel.Dock="Right" Content="Обзор…" MinWidth="88" Margin="8,0,0,0" Click="BrowseBackups" />
               <TextBox x:Name="BackupPath" MinHeight="36" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Папка резервных копий" />
             </DockPanel>
-            <Button x:Name="CreateCopy" Content="Создать резервную копию" HorizontalAlignment="Left" Margin="0,12,0,0" Click="BackupClick" />
+            <WrapPanel Margin="0,12,0,0">
+              <Button x:Name="CreateCopy" Content="Создать резервную копию" Margin="0,0,8,4" Click="BackupClick" />
+              <Button x:Name="RestoreCopy" Content="Восстановить из копии…" Margin="0,0,0,4" Click="RestoreClick" />
+            </WrapPanel>
             <Border x:Name="Feedback" Visibility="Collapsed" CornerRadius="8" Background="{DynamicResource AccentSoft}" Padding="10,8" Margin="0,10,0,0">
               <StackPanel>
                 <TextBlock x:Name="FeedbackTitle" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />

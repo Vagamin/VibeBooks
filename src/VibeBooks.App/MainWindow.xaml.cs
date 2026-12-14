@@ -72,7 +72,17 @@ public partial class MainWindow : Window
         {
             preferences.Save(updated);
             options = updated;
-        }, CreateBackupAsync, owner => CheckUpdatesAsync(owner, manual: true)).ShowDialog();
+        }, CreateBackupAsync, RestoreBackupAsync, owner => CheckUpdatesAsync(owner, manual: true)).ShowDialog();
+    }
+
+    private async Task<int> RestoreBackupAsync(string source)
+    {
+        var restored = await Task.Run(() => catalog.RestoreBackup(source));
+        ClearFilters();
+        searchTimer.Stop();
+        await UpdateGenresAsync();
+        await RefreshAsync();
+        return restored;
     }
 
     private async Task CheckUpdatesAsync(Window owner, bool manual)

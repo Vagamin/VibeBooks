@@ -69,6 +69,41 @@ try
     Check(catalog.Get(book.Id) is null && catalog.Search("").Count == 0, "delete");
     Check(catalog.GetStatistics() == new CatalogStatistics(0, 0, 0, 0, 0), "empty statistics");
 
+    var newerEntry = new Book { Title = "После резервной копии" };
+    catalog.Save(newerEntry);
+    var brokenBackup = Path.Combine(folder, "broken.db");
+    File.WriteAllText(brokenBackup, "not SQLite");
+    var unrelatedBackup = Path.Combine(folder, "unrelated.db");
+    using (var unrelated = new SqliteConnection($"Data Source={unrelatedBackup};Pooling=False"))
+    {
+        unrelated.Open();
+        using var command = unrelated.CreateCommand();
+        command.CommandText = "CREATE TABLE unrelated (id INTEGER); PRAGMA user_version=1";
+        command.ExecuteNonQuery();
+    }
+    foreach (var invalidBackup in new[] { brokenBackup, unrelatedBackup, db })
+    {
+        try { catalog.RestoreBackup(invalidBackup); throw new Exception("Invalid backup accepted"); }
+        catch (InvalidDataException) { }
+        Check(catalog.Search("").Single().Id == newerEntry.Id, "invalid restore leaves live catalog intact");
+    }
+    Check(catalog.RestoreBackup(backup) == 2 && catalog.Count() == 2 && catalog.Get(newerEntry.Id) is null &&
+        catalog.Get(second.Id)!.Files.SequenceEqual(savedAudio) && catalog.Get(book.Id)!.Status == ReadingStatus.Reading &&
+        catalog.Search("9785000000001").Single().Id == book.Id, "restore replaces books and restores attachments, statuses and search");
+    catalog.DeleteMany([book.Id, second.Id]);
+
+    var sourceRoot = Path.Combine(folder, "old-portable");
+    var destinationRoot = Path.Combine(folder, "new-portable");
+    var portable = new SqliteCatalog(Path.Combine(sourceRoot, "catalog.db"), sourceRoot);
+    var portableBook = new Book { Title = "Переносимая книга", CoverPath = Path.Combine(sourceRoot, "covers", "cover.jpg"), Files = [audioAttachment] };
+    portable.Save(portableBook);
+    var portableBackup = Path.Combine(folder, "portable.db");
+    portable.Backup(portableBackup);
+    var destination = new SqliteCatalog(Path.Combine(destinationRoot, "catalog.db"), destinationRoot);
+    Check(destination.RestoreBackup(portableBackup) == 1 && destination.Get(portableBook.Id) is { } restored &&
+        restored.CoverPath == Path.Combine(destinationRoot, "covers", "cover.jpg") && restored.Files.Single() == audioAttachment,
+        "restore rebases internal paths and leaves external paths intact");
+
     using var http = new HttpClient(new BookApi());
     var metadata = new OpenLibrarySource(http);
     var edition = (await metadata.SearchAsync(MetadataField.Isbn, "978-5-00000-000-1", default)).Single();

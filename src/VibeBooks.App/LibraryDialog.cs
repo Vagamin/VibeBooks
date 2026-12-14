@@ -40,6 +40,6 @@ internal sealed class LibraryDialog : Window
     }
 
     public static void Inform(Window owner, string title, string text) => new LibraryDialog(owner, title, text).ShowDialog();
-    public static bool ConfirmDelete(Window owner, string title, string text) => new LibraryDialog(owner, title, text, "Удалить", danger: true).ShowDialog() == true;
+    public static bool ConfirmDelete(Window owner, string title, string text, string confirmLabel = "Удалить") => new LibraryDialog(owner, title, text, confirmLabel, danger: true).ShowDialog() == true;
     public static bool Confirm(Window owner, string title, string text, string confirmLabel) => new LibraryDialog(owner, title, text, confirmLabel).ShowDialog() == true;
 }

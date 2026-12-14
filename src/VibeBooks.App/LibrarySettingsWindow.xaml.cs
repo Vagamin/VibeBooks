@@ -9,14 +9,17 @@ internal partial class LibrarySettingsWindow : Window
     private readonly Action<LibraryOptions> save;
     private readonly Func<string, Task<string>> backup;
     private readonly Func<Window, Task>? checkUpdates;
+    private readonly Func<string, Task<int>> restore;
     private bool busy;
 
-    public LibrarySettingsWindow(Window owner, LibraryOptions options, Action<LibraryOptions> save, Func<string, Task<string>> backup, Func<Window, Task>? checkUpdates = null)
+    public LibrarySettingsWindow(Window owner, LibraryOptions options, Action<LibraryOptions> save, Func<string, Task<string>> backup,
+        Func<string, Task<int>> restore, Func<Window, Task>? checkUpdates = null)
     {
         InitializeComponent();
         Owner = owner;
         this.save = save;
         this.backup = backup;
+        this.restore = restore;
         this.checkUpdates = checkUpdates;
         VersionText.Text = $"Версия {GitHubUpdates.Current}";
         UpdateButton.IsEnabled = checkUpdates is not null;
@@ -25,6 +28,23 @@ internal partial class LibrarySettingsWindow : Window
         BackupPath.Text = options.BackupFolder;
         SourceInitialized += (_, _) => MainWindow.ApplyDarkTitleBar(this);
         Closing += (_, e) => e.Cancel = busy;
+    }
+
+    private async void RestoreClick(object sender, RoutedEventArgs e)
+    {
+        if (busy) return;
+        var picker = new OpenFileDialog { Title = "Выберите резервную копию каталога", Filter = "Резервные копии (*.db)|*.db", CheckFileExists = true };
+        if (Directory.Exists(BackupPath.Text)) picker.InitialDirectory = BackupPath.Text;
+        if (picker.ShowDialog(this) != true) return;
+        if (!LibraryDialog.ConfirmDelete(this, "Заменить текущий каталог?",
+            $"Копия: {Path.GetFileName(picker.FileName)}\n\nТекущие карточки будут заменены, а не объединены с копией. Если нужно их сохранить, сначала создайте резервную копию. Файлы книг и обложки не изменятся.", "Заменить каталог")) return;
+
+        busy = true;
+        LayoutRoot.IsEnabled = false;
+        ShowFeedback("Проверяем и восстанавливаем каталог…", "");
+        try { ShowFeedback("Каталог восстановлен", $"Карточек в восстановленном каталоге: {await restore(picker.FileName):N0}."); }
+        catch (Exception error) { ShowFeedback("Не удалось восстановить каталог", error.Message, isError: true); }
+        finally { busy = false; LayoutRoot.IsEnabled = true; RestoreCopy.Focus(); }
     }
 
     private async void CheckUpdatesClick(object sender, RoutedEventArgs e)

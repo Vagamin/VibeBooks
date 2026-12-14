@@ -65,4 +65,5 @@ public interface ICatalog
     bool AddSources(Guid id, IReadOnlyCollection<string> sources);
     LitResImportResult ImportLitRes(IReadOnlyCollection<LitResBook> books);
     void Backup(string destination);
+    int RestoreBackup(string source);
 }
