@@ -318,12 +318,10 @@
                 </ItemsControl>
               </StackPanel>
                <StackPanel Margin="0,24,0,0">
-                 <DockPanel Margin="0,0,0,10">
-                   <Button x:Name="ManageAttachmentsButton" DockPanel.Dock="Right" Content="Добавить вложения…" Style="{StaticResource OpenLink}" Click="ManageAttachments" Margin="8,0,0,0" />
-                   <TextBlock Text="ФАЙЛЫ И ПАПКИ" Style="{StaticResource Section}" VerticalAlignment="Center" />
-                 </DockPanel>
-                 <TextBlock x:Name="NoAttachments" Text="Можно прикрепить файлы книги или папку с аудиоглавами." Style="{StaticResource SupportingText}" />
+                 <TextBlock Text="ФАЙЛЫ И ПАПКИ" Style="{StaticResource Section}" Margin="0,0,0,10" />
+                 <TextBlock x:Name="NoAttachments" Text="Можно прикрепить файлы книги или папку с аудиоглавами." Style="{StaticResource SupportingText}" Margin="0,0,0,8" />
                  <ItemsControl x:Name="Attachments" ItemTemplate="{StaticResource FileTemplate}" MaxWidth="560" HorizontalAlignment="Left" />
+                 <Button x:Name="ManageAttachmentsButton" Content="Добавить вложения…" Click="ManageAttachments" HorizontalAlignment="Left" />
                </StackPanel>
                <StackPanel x:Name="DescriptionSection" Margin="0,24,0,0">
                  <TextBlock Text="ОПИСАНИЕ" Style="{StaticResource Section}" Margin="0,0,0,10" />
