@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace VibeBooks.App;
 
@@ -25,7 +26,10 @@ internal static class GitHubUpdates
         DefaultRequestHeaders = { { "User-Agent", $"VibeBooks/{Current}" }, { "Accept", "application/vnd.github+json" } }
     };
 
-    internal sealed record Release(Version Version, Uri Download, long Size, string Digest);
+    internal sealed record Release(Version Version, Uri Download, long Size, string Digest, string Notes)
+    {
+        public string Page => $"{Releases}/tag/{Uri.EscapeDataString(Download.Segments[^2].TrimEnd('/'))}";
+    }
 
     internal static async Task<Release?> CheckAsync()
     {
@@ -50,9 +54,35 @@ internal static class GitHubUpdates
             var size = asset.GetProperty("size").GetInt64();
             var digest = asset.TryGetProperty("digest", out var property) ? property.GetString() : null;
             if (size is > 0 and <= MaxBytes && digest is { Length: 71 } && digest.StartsWith("sha256:", StringComparison.Ordinal) && digest[7..].All(Uri.IsHexDigit))
-                return new(version, new Uri(expected), size, digest[7..]);
+                return new(version, new Uri(expected), size, digest[7..],
+                    SummarizeNotes(release.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() : null));
         }
         throw new InvalidDataException("В выпуске нет проверяемой сборки для Windows x64.");
+    }
+
+    internal static string SummarizeNotes(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return "Описание изменений не опубликовано.";
+        const int maxLength = 600;
+        const int maxLines = 4;
+        var summary = new List<string>(maxLines);
+        var truncated = false;
+        var length = 0;
+        using var reader = new StringReader(body);
+        while (reader.ReadLine() is { } raw)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith("```", StringComparison.Ordinal)) continue;
+            line = Regex.Replace(line, @"\[([^\[\]]+)\]\([^()]*\)", "$1");
+            line = line.Replace("**", "").Replace("`", "");
+            if (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal)) line = "• " + line[2..];
+            if (summary.Count == maxLines || length >= maxLength) { truncated = true; break; }
+            var available = maxLength - length;
+            if (line.Length > available) { summary.Add(line[..available].TrimEnd()); truncated = true; break; }
+            summary.Add(line);
+            length += line.Length + 1;
+        }
+        return summary.Count == 0 ? "Описание изменений не опубликовано." : string.Join("\n", summary) + (truncated ? "…" : "");
     }
 
     internal static async Task<string> DownloadAsync(Release release, string root, IProgress<int> progress)

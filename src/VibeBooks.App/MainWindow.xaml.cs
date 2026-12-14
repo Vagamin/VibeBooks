@@ -102,28 +102,15 @@ public partial class MainWindow : Window
             }
             if (!GitHubUpdates.CanInstall)
             {
-                if (LibraryDialog.Confirm(owner, $"Доступна версия {release.Version}", "Для этой сборки нужно скачать переносимую версию с GitHub.", "Открыть GitHub"))
-                    using (Process.Start(new ProcessStartInfo(GitHubUpdates.Releases) { UseShellExecute = true })) { }
+                if (LibraryDialog.ConfirmUpdate(owner, release, "Для этой сборки нужно скачать переносимую версию с GitHub.", "Открыть GitHub"))
+                    using (Process.Start(new ProcessStartInfo(release.Page) { UseShellExecute = true })) { }
                 return;
             }
-            if (!LibraryDialog.Confirm(owner, $"Доступна версия {release.Version}",
+            if (!LibraryDialog.ConfirmUpdate(owner, release,
                 $"Сейчас установлена версия {GitHubUpdates.Current}. Скачать обновление ({release.Size / 1048576d:0.#} МБ) и перезапустить VibeBooks? Библиотека и настройки останутся на месте.", "Установить")) return;
             installing = true;
-            var label = new TextBlock { Text = "Загрузка обновления…", Style = (Style)FindResource("SupportingText"), Margin = new Thickness(24) };
-            var progress = new Window { Owner = owner, Title = "Обновление VibeBooks", Content = label, Width = 360,
-                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, Style = (Style)FindResource("LibraryWindow") };
-            progress.SourceInitialized += (_, _) => ApplyDarkTitleBar(progress);
-            var downloading = true;
-            progress.Closing += (_, e) => e.Cancel = downloading;
-            owner.IsEnabled = false;
-            try
-            {
-                progress.Show();
-                download = await GitHubUpdates.DownloadAsync(release, dataFolder, new Progress<int>(value => label.Text = $"Загрузка обновления: {value}%"));
-                GitHubUpdates.StartInstaller(download);
-            }
-            finally { downloading = false; progress.Close(); owner.IsEnabled = true; }
+            download = await ShowUpdateProgressAsync(owner, progress => GitHubUpdates.DownloadAsync(release, dataFolder, progress));
+            GitHubUpdates.StartInstaller(download);
             Application.Current.Shutdown();
         }
         catch (Exception error)
@@ -133,6 +120,26 @@ public partial class MainWindow : Window
                 LibraryDialog.Inform(owner, "Не удалось обновить VibeBooks", error.Message);
         }
         finally { checkingUpdates = false; }
+    }
+
+    private async Task<string> ShowUpdateProgressAsync(Window owner, Func<IProgress<int>, Task<string>> load)
+    {
+        var label = new TextBlock { Text = "Загрузка обновления…", Style = (Style)FindResource("SupportingText"), Margin = new Thickness(24) };
+        var progress = new Window { Owner = owner, Title = "Обновление VibeBooks", Content = label, Width = 360,
+            SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Style = (Style)FindResource("LibraryWindow") };
+        progress.SourceInitialized += (_, _) => ApplyDarkTitleBar(progress);
+        var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        progress.Closing += (_, e) => e.Cancel = !completion.Task.IsCompleted;
+        progress.ContentRendered += async (_, _) =>
+        {
+            try { completion.SetResult(await load(new Progress<int>(value => label.Text = $"Загрузка обновления: {value}%"))); }
+            catch (Exception error) { completion.SetException(error); }
+            finally { progress.Close(); }
+        };
+        // WPF blocks owner input at the window level without applying disabled styles to its controls.
+        progress.ShowDialog();
+        return await completion.Task;
     }
 
     private Task<string> CreateBackupAsync(string folder) => Task.Run(() =>

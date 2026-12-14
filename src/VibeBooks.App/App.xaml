@@ -3,6 +3,7 @@
     <ResourceDictionary>
     <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Light.xaml" /><ResourceDictionary Source="Themes/CollectionToolbar.xaml" /></ResourceDictionary.MergedDictionaries>
     <Style x:Key="LibraryWindow" TargetType="Window">
+      <Setter Property="Icon" Value="Assets/icon.png" />
       <Setter Property="Background" Value="{DynamicResource Bg}" />
       <Setter Property="Foreground" Value="{DynamicResource Ink}" />
       <Setter Property="FontFamily" Value="Segoe UI" />
