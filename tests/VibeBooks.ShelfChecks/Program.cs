@@ -94,6 +94,7 @@ internal static class Program
                     Dispatcher.PushFrame(frame);
                     timer.Stop();
                 }
+                var zoomBytes = GC.GetTotalAllocatedBytes(true);
                 var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 void Call(string method, params object[] args) => typeof(MainWindow).GetMethod(method, flags)!.Invoke(window, args);
                 var layer = (Canvas)window.FindName("ShelfZoomLayer");
@@ -107,14 +108,16 @@ internal static class Program
                 WaitForMotion();
                 Call("AimShelfZoom", new Point(0, 0));
                 WaitForMotion();
-                var leftPose = volume.Child!.RenderTransform.Value;
+                CheckRigidBook(volume);
+                var leftPose = (volume.ViewingYaw, volume.ViewingPitch);
                 if (output != null) Capture(window, Path.Combine(output, $"zoom-{theme}.png"));
                 Call("AimShelfZoom", new Point(layer.ActualWidth, layer.ActualHeight));
                 WaitForMotion();
-                var rightPose = volume.Child.RenderTransform.Value;
+                CheckRigidBook(volume);
+                var rightPose = (volume.ViewingYaw, volume.ViewingPitch);
                 Console.WriteLine($"{theme}: tilt {leftPose} -> {rightPose}");
                 if (SystemParameters.ClientAreaAnimation)
-                    Check(leftPose.M11 < rightPose.M11 && leftPose.M22 < rightPose.M22, "mouse controls both axes");
+                    Check(leftPose.ViewingYaw > rightPose.ViewingYaw && leftPose.ViewingPitch > rightPose.ViewingPitch, "mouse controls both axes");
                 if (output != null)
                 {
                     // Compare the same binding at both tilt limits, without changing the catalog.
@@ -162,14 +165,16 @@ internal static class Program
                 Check(!layer.IsVisible && source.Opacity == 1, "resize clears zoom");
                 Console.WriteLine($"PASS {theme}: zoom, two-axis tilt, immediate dismissal, resize while zoomed");
 
+                Console.WriteLine($"{theme} zoom scenario allocated {(GC.GetTotalAllocatedBytes(true) - zoomBytes) / 1048576d:F1} MiB");
                 // Reverse direction before pending decodes have a chance to finish.
+                var allocated = GC.GetTotalAllocatedBytes(true);
                 var timer = System.Diagnostics.Stopwatch.StartNew();
                 for (var pass = 0; pass < 24; pass++)
                 {
                     panel.SetVerticalOffset(pass % 2 == 0 ? double.MaxValue : 0);
                     Pump(window);
                 }
-                Console.WriteLine($"{theme}: 24 scroll reversals with layout: {timer.ElapsedMilliseconds} ms");
+                Console.WriteLine($"{theme}: 24 scroll reversals with layout: {timer.ElapsedMilliseconds} ms, allocated {(GC.GetTotalAllocatedBytes(true) - allocated) / 1048576d:F1} MiB");
                 WaitForMotion();
                 CheckPlacement(list, panel);
                 Check(Descendants(list).OfType<ShelfBook>().Any(book => book.Cover != null), "covers return after rapid scrolling");
@@ -190,6 +195,22 @@ internal static class Program
                 Pump(window);
                 CheckPlacement(list, panel);
                 Check(panel.VerticalOffset <= panel.ExtentHeight - panel.ViewportHeight + .1, "offset clamped at last row");
+                window.Width = 1180;
+                foreach (var mode in new[] { "ListView", "TileView" })
+                {
+                    Descendants(window).OfType<RadioButton>().Single(b => b.Name == mode).IsChecked = true;
+                    Pump(window);
+                    list.SelectedIndex = 0;
+                    list.ScrollIntoView(list.SelectedItem);
+                    WaitForMotion();
+                    Check(Descendants(list).OfType<Image>().Any(image => image.IsVisible && image.Source != null &&
+                        RenderOptions.GetBitmapScalingMode(image) == BitmapScalingMode.HighQuality), mode + " filtered covers");
+                    if (output != null) Capture(window, Path.Combine(output, $"{mode}-{theme}.png"));
+                }
+                list.SelectedIndex = -1;
+                shelfButton.IsChecked = true;
+                Pump(window);
+                panel = Descendants(list).OfType<BookshelfPanel>().Single();
                 list.ItemsSource = Array.Empty<object>();
                 Pump(window);
                 Check(panel.ExtentHeight == 0 && !Descendants(list).OfType<ShelfBook>().Any(), "empty shelf clears books and boards");
@@ -245,6 +266,8 @@ internal static class Program
         Check(volumes.Length > 0, "shelf realizes visible books");
         foreach (var volume in volumes)
         {
+            Check(Descendants(volume).OfType<Viewport3D>().Any(v => v.Children.Count > 0), "3D viewport populated");
+            CheckRigidBook(volume);
             var cover = volume.Child!;
             var bounds = cover.TransformToAncestor(panel).TransformBounds(new Rect(cover.RenderSize));
             var row = Math.Round((bounds.Bottom + panel.VerticalOffset + BookshelfPanel.BookMargin.Bottom) / BookshelfPanel.ShelfHeight) - 1;
@@ -263,6 +286,20 @@ internal static class Program
         var after = child.TransformToAncestor(panel).TransformBounds(new Rect(child.RenderSize));
         Check(Math.Abs(after.Bottom - before.Bottom) < 3.5, "hover keeps foot near board");
         first.IsEngaged = false;
+    }
+
+    private static void CheckRigidBook(ShelfBook book)
+    {
+        var view = Descendants(book).OfType<Viewport3D>().Single();
+        var scene = (System.Windows.Media.Media3D.Model3DGroup)((System.Windows.Media.Media3D.ModelVisual3D)view.Children[0]).Content;
+        var model = scene.Children.OfType<System.Windows.Media.Media3D.Model3DGroup>().Single();
+        var m = model.Transform.Value;
+        var axes = new System.Windows.Media.Media3D.Vector3D[]
+        {
+            new(m.M11, m.M12, m.M13), new(m.M21, m.M22, m.M23), new(m.M31, m.M32, m.M33)
+        };
+        Check(axes.All(axis => Math.Abs(axis.LengthSquared - 1) < 1e-8) && Math.Abs(m.Determinant - 1) < 1e-8,
+            "rotation preserves lengths and right angles");
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

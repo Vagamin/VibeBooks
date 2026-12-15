@@ -89,3 +89,6 @@ dotnet run --project tests/VibeBooks.Checks -c Release -- --large
 - После готовности каталога — встроенная читалка FB2, EPUB и PDF. У вложений уже есть постоянные идентификаторы для будущего сохранения позиции чтения.
 
 Модель и SQLite-хранилище не зависят от WPF. Для будущей версии Android интерфейс и доступ к локальным файлам нужно будет реализовать отдельно.
+
+### 3D model
+[Book](https://sketchfab.com/3d-models/book-fc1b43e332d147edb7dca8f89cffa4d7) by [Eric Fan](https://sketchfab.com/ericfan1992), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted for VibeBooks: scale, thickness, UV mapping, materials and spine lettering.

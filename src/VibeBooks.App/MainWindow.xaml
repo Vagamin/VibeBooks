@@ -142,50 +142,14 @@
     <DataTemplate x:Key="ShelfTemplate">
       <local:ShelfBook x:Name="Volume" SpineTitle="{Binding Title}" Cover="{Binding Source, ElementName=ShelfCover}" BindingBrush="{Binding PaletteBrush}" BookId="{Binding Id}" Pages="{Binding Pages}"
                        AutomationProperties.Name="{Binding ShelfLabel}">
-        <local:RoundedCoverBorder Background="{Binding JacketBrush, ElementName=Volume}" CornerRadius="2">
-          <Grid>
-            <Grid x:Name="ArtworkRule" Visibility="Collapsed" Margin="11,10,7,10" IsHitTestVisible="False">
-              <Path Data="M0,11 V0 H11 M89,0 H100 V11 M0,89 V100 H11 M89,100 H100 V89" Stretch="Fill"
-                    Stroke="#A8EAD2A2" StrokeThickness="0.75" />
-              <Path Data="M0,3 H8 L11,0 14,3 H22 M0,10 H8 L11,13 14,10 H22" Width="22" Height="13" Stretch="Uniform"
-                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0" Stroke="#80EAD2A2" StrokeThickness="0.7" />
-              <Path Data="M0,3 H8 L11,0 14,3 H22" Width="22" Height="5" Stretch="Uniform"
-                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,7" Stroke="#80EAD2A2" StrokeThickness="0.7" />
-            </Grid>
-            <StackPanel x:Name="Jacket" Visibility="Collapsed" Margin="13,10,10,10" VerticalAlignment="Center">
-              <TextBlock Text="{Binding Title}" Foreground="White" TextAlignment="Center" FontWeight="SemiBold" MaxHeight="82" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Authors}" Foreground="#E6FFFFFF" TextAlignment="Center" FontSize="11" Margin="0,8,0,0" MaxHeight="30" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <Image x:Name="ShelfCover" Stretch="Uniform" Loaded="LoadThumbnail" DataContextChanged="ThumbnailChanged" Unloaded="UnloadThumbnail" IsHitTestVisible="False" />
-            <Border IsHitTestVisible="False">
-              <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                  <GradientStop Color="#1DFFF9E5" /><GradientStop Color="#00FFFFFF" Offset=".48" />
-                  <GradientStop Color="#29000000" Offset="1" />
-                </LinearGradientBrush>
-              </Border.Background>
-            </Border>
-            <Border Width="6" HorizontalAlignment="Left" IsHitTestVisible="False">
-              <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                  <GradientStop Color="#79000000" /><GradientStop Color="#45FFFFFF" Offset=".18" /><GradientStop Color="#04FFFFFF" Offset=".35" /><GradientStop Color="#59000000" Offset=".54" /><GradientStop Color="#25FFFFFF" Offset=".66" />
-                  <GradientStop Color="#09000000" Offset=".72" /><GradientStop Color="#00000000" Offset="1" />
-                </LinearGradientBrush>
-              </Border.Background>
-            </Border>
-          </Grid>
-        </local:RoundedCoverBorder>
+        <Grid>
+          <Image x:Name="ShelfCover" Visibility="Hidden" Loaded="LoadThumbnail" DataContextChanged="ThumbnailChanged" Unloaded="UnloadThumbnail" />
+          <Viewport3D ClipToBounds="False" IsHitTestVisible="False" />
+        </Grid>
       </local:ShelfBook>
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
           <Setter TargetName="Volume" Property="IsEngaged" Value="True" />
-        </DataTrigger>
-        <DataTrigger Binding="{Binding Source, ElementName=ShelfCover}" Value="{x:Null}">
-          <Setter TargetName="Jacket" Property="Visibility" Value="Visible" />
-          <Setter TargetName="ArtworkRule" Property="Visibility" Value="Visible" />
-        </DataTrigger>
-        <DataTrigger Binding="{Binding MountedArtwork, ElementName=Volume}" Value="True">
-          <Setter TargetName="ShelfCover" Property="Margin" Value="3,0,2,0" />
         </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>

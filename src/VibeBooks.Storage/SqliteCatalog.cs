@@ -100,12 +100,15 @@ public sealed partial class SqliteCatalog : ICatalog
         using var reader = command.ExecuteReader();
         var books = new List<BookListItem>();
         while (reader.Read())
+        {
+            var shelves = reader.IsDBNull(6) ? null : reader.GetString(6);
             books.Add(new(Guid.Parse(reader.GetString(0)), reader.GetString(1), reader.GetString(2), (ReadingStatus)reader.GetInt32(3),
                 reader.IsDBNull(4) ? null : ResolvePath(reader.GetString(4)), reader.IsDBNull(5) ? "" : reader.GetString(5))
             {
-                Shelves = reader.IsDBNull(6) || reader.GetString(6) is "[]" ? [] : JsonSerializer.Deserialize<string[]>(reader.GetString(6)) ?? [],
+                Shelves = shelves is null or "[]" ? [] : JsonSerializer.Deserialize<string[]>(shelves) ?? [],
                 Pages = reader.GetValue(7) is long pages && pages is > 0 and <= int.MaxValue ? (int)pages : null
             });
+        }
         return books;
     }
 

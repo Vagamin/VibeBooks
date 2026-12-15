@@ -456,6 +456,8 @@ public partial class MainWindow : Window
             if (zoomSource?.Cover is { } visibleCover) image.Source = visibleCover;
             try
             {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                if (windowClosed || zoomClosing || shelfZoom != zoom || !image.IsLoaded) return;
                 var detailed = await Task.Run(() => Covers.Load(path, 720));
                 if (image.IsLoaded && ReferenceEquals(image.DataContext, row)) image.Source = detailed;
             }
@@ -482,7 +484,7 @@ public partial class MainWindow : Window
             if (!thumbnailLoads.TryGetValue(path, out var pending))
                 thumbnailLoads[path] = pending = DecodeThumbnailAsync(path);
             try { cover = await pending; }
-            catch (Exception) { return; }
+            catch (Exception) { if (ReferenceEquals(image.DataContext, row)) ReleaseCover(image); return; }
             finally { if (thumbnailLoads.GetValueOrDefault(path) == pending) thumbnailLoads.Remove(path); }
         }
         if (image.IsLoaded && ReferenceEquals(image.DataContext, row))
@@ -501,6 +503,7 @@ public partial class MainWindow : Window
             if (windowClosed || !coverDemand.ContainsKey(path))
                 return null;
             var cover = await Task.Run(() => Covers.Load(path, 240));
+            if (windowClosed || !coverDemand.ContainsKey(path)) return null;
             static long Bytes(BitmapImage bitmap) => (long)bitmap.PixelWidth * bitmap.PixelHeight * 4;
             thumbnailBytes += Bytes(cover);
             thumbnails[path] = recentCovers.AddFirst((path, cover));
@@ -570,6 +573,8 @@ public partial class MainWindow : Window
         searchTimer.Start();
     }
 
+    private readonly SemaphoreSlim searchGate = new(1, 1);
+
     private async Task RefreshAsync(Guid? select = null)
     {
         var version = ++searchVersion;
@@ -580,21 +585,30 @@ public partial class MainWindow : Window
         var withFiles = WithFilesFilter.IsChecked == true;
         try
         {
-            var (books, total) = await Task.Run(() =>
+            // Let only the latest queued filter request reach SQLite.
+            await searchGate.WaitAsync();
+            BookRow[] books;
+            int total;
+            try
             {
-                var rows = catalog.Search(query, status, withFiles);
-                var matches = rows.Where(row => genre is null || SplitGenres(row.Genres).Contains(genre, StringComparer.CurrentCultureIgnoreCase))
-                    .Where(row => shelf is null || row.Shelves.Contains(shelf, StringComparer.OrdinalIgnoreCase))
-                    .Select(row => new BookRow(row)).ToArray();
-                return (matches, query.Length == 0 && status is null && !withFiles ? rows.Count : catalog.Count());
-            });
-            if (version != searchVersion) return;
+                if (version != searchVersion || windowClosed) return;
+                (books, total) = await Task.Run(() =>
+                {
+                    var rows = catalog.Search(query, status, withFiles);
+                    var matches = rows.Where(row => genre is null || SplitGenres(row.Genres).Contains(genre, StringComparer.CurrentCultureIgnoreCase))
+                        .Where(row => shelf is null || row.Shelves.Contains(shelf, StringComparer.OrdinalIgnoreCase))
+                        .Select(row => new BookRow(row)).ToArray();
+                    return (matches, query.Length == 0 && status is null && !withFiles ? rows.Count : catalog.Count());
+                });
+            }
+            finally { searchGate.Release(); }
+            if (version != searchVersion || windowClosed) return;
             if (!batchMode) select ??= (BookList.SelectedItem as BookRow)?.Id;
             updatingList = true;
             try
             {
                 BookList.ItemsSource = books;
-                BookList.SelectedItem = books.FirstOrDefault(book => book.Id == select);
+                BookList.SelectedItem = select is Guid selectedId ? books.FirstOrDefault(book => book.Id == selectedId) : null;
             }
             finally { updatingList = false; }
             if (BookList.SelectedItem is { } item) BookList.ScrollIntoView(item);
@@ -729,8 +743,21 @@ public partial class MainWindow : Window
         if (book.CoverPath is { } cover) _ = ShowCoverAsync(cover, version);
     }
 
+    private async Task<bool> StillSelectedAsync(int version)
+    {
+        await Task.Delay(65);
+        return !windowClosed && version == coverVersion;
+    }
+
     private async Task ShowCoverAsync(string path, int version)
     {
+        if (thumbnails.TryGetValue(path, out var thumb))
+        {
+            CardCover.Source = thumb.Value.Cover;
+            CardCoverButton.Visibility = Visibility.Visible;
+            CoverTitle.Visibility = Visibility.Collapsed;
+        }
+        if (!await StillSelectedAsync(version)) return;
         BitmapImage image;
         try { image = await Task.Run(() => Covers.Load(path)); }
         catch (Exception) { return; } // An unavailable image must not prevent opening the card.
@@ -748,6 +775,7 @@ public partial class MainWindow : Window
 
     private async Task LoadSizesAsync(Attachment[] attachments, int version)
     {
+        if (!await StillSelectedAsync(version)) return;
         var loaded = await Task.Run(() => attachments.Select(a => a.File.IsFolder ? a : a with { Size = FileSize(a.File.Path) }).ToArray());
         if (version == coverVersion) Attachments.ItemsSource = loaded;
     }
