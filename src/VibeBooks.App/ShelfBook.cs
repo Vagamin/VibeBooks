@@ -10,12 +10,35 @@ using System.IO;
 using System.Windows.Media.Media3D;
 using static System.Math;
 
-public sealed class ShelfBook : Decorator
+public sealed partial class ShelfBook : Decorator
 {
     readonly AxisAngleRotation3D yaw = new(new(0, 1, 0), 29), pitch = new(new(1, 0, 0), 14);
     readonly Model3DGroup volume = new();
     readonly EdgeOverlay edges;
+    readonly HeadStrip head;
     readonly BitmapCache restingCache = new(2);
+    BitmapCache? inspectionCache;
+    sealed class InspectionFilter : System.Windows.Media.Effects.ShaderEffect
+    {
+        static readonly DependencyProperty InputProperty = RegisterPixelShaderSamplerProperty(
+            "Input", typeof(InspectionFilter), 0, System.Windows.Media.Effects.SamplingMode.Bilinear);
+        public static readonly InspectionFilter Shared = Create();
+        static InspectionFilter Create()
+        {
+            var filter = new InspectionFilter();
+            filter.Freeze();
+            return filter;
+        }
+        InspectionFilter()
+        {
+            PixelShader = new System.Windows.Media.Effects.PixelShader
+            {
+                UriSource = new Uri("pack://application:,,,/VibeBooks.App;component/Assets/Inspection.ps")
+            };
+            DdxUvDdyUvRegisterIndex = 0;
+            UpdateShaderValue(InputProperty);
+        }
+    }
     Viewport3D? viewport;
     const double Distance = 12;
     readonly PerspectiveCamera camera = new(new(0, 0, Distance), new(0, 0, -1), new(0, 1, 0), 8)
@@ -36,6 +59,7 @@ public sealed class ShelfBook : Decorator
     public double ViewingPitch => pitch.Angle;
     public ShelfBook()
     {
+        head = new HeadStrip(this) { IsHitTestVisible = false };
         edges = new EdgeOverlay(this) { IsHitTestVisible = false };
         volume.Transform = new Transform3DGroup { Children = { new RotateTransform3D(yaw), new RotateTransform3D(pitch) } };
     }
@@ -85,13 +109,14 @@ public sealed class ShelfBook : Decorator
                 initialized = true; view.Camera = camera;
                 viewport = view;
                 RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
+                if (!inspection) grid.Children.Add(head);
                 grid.Children.Add(edges);
                 view.Children.Add(new ModelVisual3D { Content = new Model3DGroup { Children = { new AmbientLight(Color.FromRgb(135, 135, 138)), new DirectionalLight(Color.FromRgb(82, 80, 78), new(.6, -.8, -1)), new DirectionalLight(Color.FromRgb(67, 66, 64), new(.6, .8, -1)), new DirectionalLight(Color.FromRgb(78, 78, 80), new(-1, -.3, .3)), volume } } });
             }
             camera.FieldOfView = 360 / PI * Atan(1.11 * Max(1, size.Width) / (Distance * Max(1, size.Height)));
             if (dirty) { Prepare(); dirty = false; }
             UpdateJacket();
-            UpdateLowerClip(size);
+            if (!IsArrangeValid) UpdateLowerClip(size);
         }
         Child?.Arrange(new Rect(size)); return size;
     }
@@ -100,7 +125,9 @@ public sealed class ShelfBook : Decorator
         // Only rotate the rigid model. Keep the lens fixed throughout the gesture.
         var shelfTurn = Turn * (1 - Lift);
         yaw.Angle = 23 - 8 * Turn - 12 * shelfTurn - (7 + 48 * Angle.X) * Lift;
-        pitch.Angle = 11 - 5 * shelfTurn - 4 * Lift - 19 * Pitch - 12 * Pow(Max(0, Pitch), 2);
+        // Keep the top page block visible throughout hover. Blend back to the
+        // inspection camera as the book leaves the shelf.
+        pitch.Angle = 15 - 1.5 * shelfTurn - 8 * Lift - 19 * Pitch - 12 * Pow(Max(0, Pitch), 2);
         double offset = 0;
         if (Lift < 1)
         {
@@ -114,10 +141,16 @@ public sealed class ShelfBook : Decorator
         camera.Position = new Point3D(0, offset * (1 - Lift), Distance);
         if (viewport != null)
         {
-            var cache = !inspection && Turn == 0 && !IsEngaged ? restingCache : null;
+            // The inspection transform enlarges the viewport by up to 2.85x.
+            // Cache only the active enlarged mesh above its destination resolution.
+            // Apply to the parent, so the filter sees the final display pixels.
+            if (inspection && Child is Grid { Effect: null } layer)
+                layer.Effect = InspectionFilter.Shared;
+            var cache = inspection ? inspectionCache ??= new BitmapCache(6) : restingCache;
             if (viewport.CacheMode != cache) viewport.CacheMode = cache;
         }
         if (IsArrangeValid) UpdateLowerClip(RenderSize);
+        if (!inspection) head.InvalidateVisual();
         edges.InvalidateVisual();
     }
 
@@ -147,8 +180,9 @@ public sealed class ShelfBook : Decorator
         var clip = new StreamGeometry();
         using (var path = clip.Open())
         {
-            path.BeginFigure(new Point(-size.Width, -size.Height), true, true);
-            path.LineTo(new Point(2 * size.Width, -size.Height), false, false);
+            double top = inspection ? -size.Height : HeadStrip.Cut(this, size.Height);
+            path.BeginFigure(new Point(-size.Width, top), true, true);
+            path.LineTo(new Point(2 * size.Width, top), false, false);
             path.LineTo(new Point(2 * size.Width, right.Y), false, false);
             path.LineTo(right, false, false);
             path.LineTo(left, false, false);
@@ -207,9 +241,11 @@ public sealed class ShelfBook : Decorator
                 dc.DrawGeometry(null, pen, frame);
                 dc.Pop();
             }
-            if (eyeY >= -1) Edge(1, depth);
+            // The shelf pose exposes the actual boards; additional strokes cover the paper.
+            if (!book.inspection) return;
+            if (eyeY >= -1 && eyeY <= 1) Edge(1, depth);
             // Leave the lower silhouette to the mesh and its contact shadow.
-            if (Abs(eyeY) > 1)
+            if (eyeY < -1)
             {
                 var y = Sign(eyeY);
                 if (y < 0) Edge(y, depth);
@@ -280,6 +316,9 @@ public sealed class ShelfBook : Decorator
         if (opening)
         {
             inspection = true;
+            // The zoom template may already have been arranged as a shelf tile.
+            // Detach its retained strip before changing pose or loading the full cover.
+            if (head.Parent is Grid grid) grid.Children.Remove(head);
             // Keep the same cloth when the higher resolution cover arrives.
             if (source.Cover != null && source.cloth is SolidColorBrush binding) inspectionColor = binding.Color;
             Changed();

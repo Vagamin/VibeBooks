@@ -14,7 +14,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        var output = args.Length > 0 ? Path.GetFullPath(args[0]) : null;
+        var output = args.Length > 0 && !args.Contains("--perf") ? Path.GetFullPath(args[0]) : null;
         if (output is not null) Directory.CreateDirectory(output);
 
         var temp = Path.Combine(Path.GetTempPath(), $"VibeBooks-shelf-{Guid.NewGuid():N}");
@@ -99,10 +99,55 @@ internal static class Program
                 void Call(string method, params object[] args) => typeof(MainWindow).GetMethod(method, flags)!.Invoke(window, args);
                 var layer = (Canvas)window.FindName("ShelfZoomLayer");
                 var source = Descendants(list).OfType<ShelfBook>().First(v => ReferenceEquals(v.DataContext, list.Items[2]));
+                if (args.Contains("--perf") && theme == "Dark")
+                {
+                    using var process = System.Diagnostics.Process.GetCurrentProcess();
+                    Console.WriteLine($"WPF tier {RenderCapability.Tier >> 16}, CPUs {Environment.ProcessorCount}, DPI {VisualTreeHelper.GetDpi(window).PixelsPerInchX}");
+                    void Profile(string name, Action<int>? step)
+                    {
+                        int ticks = 0;
+                        var frame = new DispatcherFrame();
+                        var pulse = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+                        var watch = new System.Diagnostics.Stopwatch();
+                        pulse.Tick += (_, _) =>
+                        {
+                            if (watch.ElapsedMilliseconds >= 2500) frame.Continue = false;
+                            else step?.Invoke(ticks++);
+                        };
+                        var bytes = GC.GetTotalAllocatedBytes(true);
+                        var cpu = process.TotalProcessorTime;
+                        watch.Start();
+                        pulse.Start();
+                        Dispatcher.PushFrame(frame);
+                        pulse.Stop();
+                        process.Refresh();
+                        double load = (process.TotalProcessorTime - cpu).TotalMilliseconds * 100 / watch.Elapsed.TotalMilliseconds / Environment.ProcessorCount;
+                        Console.WriteLine($"PERF {name} CPU%={load:F2} WS_MiB={process.WorkingSet64 / 1048576d:F1} private_MiB={process.PrivateMemorySize64 / 1048576d:F1} alloc_MiB={(GC.GetTotalAllocatedBytes(true) - bytes) / 1048576d:F1} ticks={ticks}");
+                    }
+                    WaitForMotion();
+                    Profile("idle", null);
+                    Profile("hover", i => { if (i % 14 == 0) source.IsEngaged = !source.IsEngaged; });
+                    source.IsEngaged = false;
+                    WaitForMotion();
+                    Call("InspectShelfBook", list.Items[2]);
+                    layer.IsHitTestVisible = false;
+                    WaitForMotion();
+                    Profile("tilt", i => Call("AimShelfZoom", new Point(layer.ActualWidth * (.5 + .46 * Math.Sin(i * .08)), layer.ActualHeight * (.5 + .46 * Math.Cos(i * .08)))));
+                    layer.ClearValue(UIElement.IsHitTestVisibleProperty);
+                    Call("CloseShelfZoom");
+                    WaitForMotion();
+                    Profile("scroll", i => panel.SetVerticalOffset((1 - Math.Cos(i * .065)) * (panel.ExtentHeight - panel.ViewportHeight) * .5));
+                    panel.SetVerticalOffset(0);
+                    WaitForMotion();
+                    window.Close();
+                    break;
+                }
                 Call("InspectShelfBook", list.Items[2]);
                 WaitForMotion();
                 Check(layer.IsVisible && source.Opacity == 0, "zoom replaces source");
                 var volume = Descendants(layer).OfType<ShelfBook>().Single();
+                Check(!Descendants(volume).Any(v => v.GetType().Name == "HeadStrip"),
+                    "zoom does not retain the shelf thumbnail strip");
                 // Keep desktop pointer events from overwriting the injected test positions.
                 layer.IsHitTestVisible = false;
                 WaitForMotion();
