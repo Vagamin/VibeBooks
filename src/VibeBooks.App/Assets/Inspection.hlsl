@@ -15,5 +15,10 @@ float4 main(float2 uv : TEXCOORD) : COLOR {
     float4 span = abs(u-d)+abs(l-r);
     float edge = max(max(span.r,span.g),max(span.b,span.a));
     float weight = saturate((contrast-0.06)*5)*saturate(edge*5);
-    return lerp(p, p*0.28+near*0.48+diag*0.24, weight);
+    // Preserve AA3 at the silhouette. On the opaque jacket, protect small print
+    // and compensate for bilinear resampling without creating bright halos.
+    float silhouette = saturate(range.a * 8);
+    float3 detail = clamp((p.rgb - near.rgb) * 0.36, -0.045, 0.045);
+    float4 sharp = float4(clamp(p.rgb + detail, 0, p.a), p.a);
+    return lerp(sharp, p*0.28+near*0.48+diag*0.24, weight * silhouette);
 }

@@ -224,7 +224,8 @@ public sealed partial class ShelfBook : Decorator
             {
                 var color = cloth.Color;
                 var foil = color.R * .3 + color.G * .6 + color.B * .1 > 139 ? Brushes.Black : Brushes.Wheat;
-                const double left = -.721 + 1.454 * 45 / 720, right = -.721 + 1.454 * 675 / 720;
+                const double left = -.721 + 1.454 * (Hinge + 45) / 720;
+                const double right = -.721 + 1.454 * 675 / 720;
                 const double top = .91;
                 var frame = new StreamGeometry();
                 using (var path = frame.Open())
@@ -403,6 +404,110 @@ public sealed partial class ShelfBook : Decorator
     // The key is weak so eviction from the thumbnail cache also releases its 3D materials.
     sealed record CachedJacket(string Title, int? Pages, double Depth, Brush Cloth, Model3DCollection Models);
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BitmapSource, CachedJacket> Jackets = new();
+    // The hinge ends at mesh X = -.6413 (39.5 of 720 texture units).
+    // Center print on the flat board, leaving the fold in binding cloth.
+    const double Hinge = 42, PrintWidth = 720 - Hinge, PrintCenter = Hinge + PrintWidth / 2;
+    // A portrait scan can bleed into the margins. Square audio art often has
+    // lettering right at the edges, so keep its entire composition in view.
+    static void DrawPrint(DrawingContext dc, ImageSource cover, Color binding)
+    {
+        var bitmap = cover as BitmapSource;
+        double aspect = bitmap == null ? cover.Width / cover.Height : (double)bitmap.PixelWidth / bitmap.PixelHeight;
+        if (bitmap != null && Abs(aspect - 1) < .025 && bitmap.PixelWidth >= 144)
+        {
+            bitmap = RemoveSoftSides(bitmap);
+            cover = bitmap;
+            aspect = (double)bitmap.PixelWidth / bitmap.PixelHeight;
+        }
+        double ratio = aspect * .72 / .727;
+        double w = Min(1000 * ratio, PrintWidth), h = w / ratio;
+        if (bitmap != null && (w < PrintWidth - .5 || h < 999.5))
+        {
+            bool sides = w < PrintWidth - .5;
+            double gap = sides ? (PrintWidth - w) / 2 : (1000 - h) / 2;
+            // Small margins: sample a low-frequency edge rather than smearing
+            // individual strokes, faces or lettering into the binding.
+            if (gap <= 65)
+            {
+                var scale = Min(1d, 48d / Max(bitmap.PixelWidth, bitmap.PixelHeight));
+                BitmapSource reduced = scale < 1 ? new TransformedBitmap(bitmap, new ScaleTransform(scale, scale)) : bitmap;
+                for (int k = 0; k < 2; k++)
+                {
+                    var source = sides ? new Int32Rect(k * (reduced.PixelWidth - 1), 0, 1, reduced.PixelHeight)
+                        : new Int32Rect(0, k * (reduced.PixelHeight - 1), reduced.PixelWidth, 1);
+                    var area = sides ? new Rect(k == 0 ? Hinge : 720 - gap - 1, 0, gap + 1, 1000)
+                        : new Rect(Hinge, k == 0 ? 0 : 999 - gap, PrintWidth, gap + 1);
+                    dc.DrawImage(new CroppedBitmap(reduced, source), area);
+                }
+            }
+            else
+            {
+                // A square illustration becomes an inset on a darker cloth board.
+                Color Tint(double f) => Color.FromRgb((byte)(binding.R * f), (byte)(binding.G * f), (byte)(binding.B * f));
+                var panel = new LinearGradientBrush(Tint(.13), Tint(.26), sides ? 90 : 0);
+                panel.GradientStops.Add(new GradientStop(Tint(.13), 1));
+                panel.GradientStops[1].Offset = .5;
+                dc.DrawRectangle(panel, null, new Rect(Hinge, 0, PrintWidth, 1000));
+                var foil = new SolidColorBrush(Color.FromArgb(170, 228, 198, 139));
+                for (int k = 0; k < 2; k++)
+                {
+                    if (sides)
+                    {
+                        double x = k == 0 ? Hinge + gap - 9 : 720 - gap + 7;
+                        dc.DrawRectangle(foil, null, new Rect(x, 0, 2, 1000));
+                        continue;
+                    }
+                    double y = k == 0 ? gap / 2 : 1000 - gap / 2;
+                    dc.DrawRectangle(foil, null, new Rect(PrintCenter - 114, y, 98, 2));
+                    dc.DrawRectangle(foil, null, new Rect(PrintCenter + 16, y, 98, 2));
+                    dc.PushTransform(new RotateTransform(45, PrintCenter, y + 1));
+                    dc.DrawRectangle(foil, null, new Rect(PrintCenter - 5, y - 4, 10, 10));
+                    dc.Pop();
+                }
+            }
+        }
+        dc.DrawImage(cover, new Rect(PrintCenter - w / 2, (1000 - h) / 2, w, h));
+    }
+
+    // A subset of square thumbnails contains a portrait framed by two blurred
+    // copies. Require a hard, symmetric seam AND low detail on both sides.
+    static BitmapSource RemoveSoftSides(BitmapSource bitmap)
+    {
+        int w = bitmap.PixelWidth, h = bitmap.PixelHeight;
+        var gray = new FormatConvertedBitmap(bitmap, PixelFormats.Gray8, null, 0);
+        var line = new byte[w];
+        var jumps = new int[w];
+        var detail = new int[w];
+        for (int i = 1; i <= 40; i++)
+        {
+            gray.CopyPixels(new Int32Rect(0, h * i / 41, w, 1), line, w, 0);
+            for (int x = 1; x < w - 1; x++)
+            {
+                jumps[x] += Min(40, Abs(line[x] - line[x - 1]));
+                detail[x] += Min(40, Abs(2 * line[x] - line[x - 1] - line[x + 1]));
+            }
+        }
+        int best = 0, score = 0;
+        for (int x = w / 10; x < w / 5; x++)
+        {
+            int opposite = Max(jumps[w - x], Max(jumps[w - x - 1], jumps[w - x + 1]));
+            int strength = Min(jumps[x], opposite);
+            if (strength > score) { best = x; score = strength; }
+        }
+        if (score < 200) return bitmap;
+        double Energy(int start, int end)
+        {
+            int sum = 0;
+            for (int i = start; i < end; i++) sum += detail[i];
+            return (double)sum / (end - start);
+        }
+        double center = Energy(best + 3, w - best - 3);
+        if (Max(Energy(2, best - 3), Energy(w - best + 3, w - 2)) > center * .36) return bitmap;
+        var portrait = new CroppedBitmap(bitmap, new Int32Rect(best, 0, w - 2 * best, h));
+        portrait.Freeze();
+        return portrait;
+    }
+
     void Prepare()
     {
         var name = SpineTitle ?? string.Empty;
@@ -424,18 +529,35 @@ public sealed partial class ShelfBook : Decorator
             dc.DrawRectangle(cloth, null, new Rect(0, 0, 720, 1000));
             if (Cover is { Width: > 0, Height: > 0 } cover)
             {
-                double ratio = cover.Width / cover.Height;
-                double w = ratio < .58 ? 1000 * ratio : 720, h = ratio > .8 ? 720 / ratio : 1000;
-                dc.DrawImage(cover, new Rect((720 - w) / 2, (1000 - h) / 2, w, h));
+                DrawPrint(dc, cover, color);
             }
             else
             {
 
                 var label = new FormattedText(name, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Georgia"), 86, foil, 1) { MaxTextWidth = 580, MaxLineCount = 7, TextAlignment = TextAlignment.Center, Trimming = TextTrimming.CharacterEllipsis };
-                dc.DrawText(label, new Point(70, (1000 - label.Height) / 2));
+                dc.DrawText(label, new Point(PrintCenter - label.MaxTextWidth / 2, (1000 - label.Height) / 2));
             }
         }
-        var artwork = new DrawingBrush(front);
+        Brush artwork = new DrawingBrush(front);
+        if (inspection && Cover is BitmapSource scan && scan.PixelWidth > 240)
+        {
+            // Rasterize once at source detail rather than letting WPF choose the
+            // resolution of a nested DrawingBrush during each zoom transform.
+            int width = Clamp((int)Ceiling(scan.PixelWidth * 720 / PrintWidth), 720, 1152);
+            int height = (int)Round(width * 1000d / 720);
+            var visual = new DrawingVisual();
+            RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+            using (var dc = visual.RenderOpen())
+            {
+                dc.PushTransform(new ScaleTransform(width / 720d, height / 1000d));
+                dc.DrawDrawing(front);
+                dc.Pop();
+            }
+            var texture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            texture.Render(visual);
+            texture.Freeze();
+            artwork = new ImageBrush(texture);
+        }
         var lettering = SpineTexture(name, color, foil, inspection);
         // Preserve the board gauge and taper the growth of the paper block for long volumes.
         var count = Pages is > 0 ? Pages.Value : 320;
