@@ -11,6 +11,12 @@ internal partial class LitResFieldsWindow : Window
         (LitResImportFields.Isbn, "ISBN"), (LitResImportFields.Publisher, "Издательство"),
         (LitResImportFields.Language, "Язык"), (LitResImportFields.Year, "Год издания"),
         (LitResImportFields.Pages, "Число страниц"), (LitResImportFields.Link, "Ссылка на Литрес"),
+        (LitResImportFields.Genres, "Жанры"), (LitResImportFields.Series, "Серия"),
+        (LitResImportFields.Translators, "Переводчики"),
+        (LitResImportFields.Tags, "Теги"),
+        (LitResImportFields.AgeRating, "Возраст"),
+        (LitResImportFields.SeriesNumber, "Номер в серии"),
+        (LitResImportFields.WrittenDate, "Дата написания"),
         (LitResImportFields.Status, "Статус чтения")
     ];
 

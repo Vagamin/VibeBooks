@@ -120,6 +120,9 @@ internal static class Program
                     Check(leftPose.ViewingYaw > rightPose.ViewingYaw && leftPose.ViewingPitch > rightPose.ViewingPitch, "mouse controls both axes");
                 if (output != null)
                 {
+                    Call("AimShelfZoom", new Point(0, layer.ActualHeight));
+                    WaitForMotion();
+                    Capture(window, Path.Combine(output, $"underside-{theme}.png"));
                     // Compare the same binding at both tilt limits, without changing the catalog.
                     foreach (var pages in new[] { 180, 650 })
                     {

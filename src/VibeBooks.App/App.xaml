@@ -100,7 +100,12 @@
     </Style>
     <Style x:Key="OpenLink" TargetType="Button" BasedOn="{StaticResource Ghost}">
       <Setter Property="MinHeight" Value="{StaticResource CompactControlHeight}" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Padding" Value="6,3" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="10,2,10,4" />
     </Style>
     <Style x:Key="CompactIconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Padding" Value="0" />

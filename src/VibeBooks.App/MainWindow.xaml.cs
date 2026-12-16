@@ -58,6 +58,7 @@ public partial class MainWindow : Window
         GenreFilter.SelectedIndex = 0;
         ShelfFilter.Items.Add("Полки");
         ShelfFilter.SelectedIndex = 0;
+        SourceInitialized += (_, _) => UpdateTitleBarTheme();
         searchTimer.Tick += async (_, _) => { searchTimer.Stop(); await RefreshAsync(); };
         ready = true;
         Loaded += async (_, _) =>
@@ -184,24 +185,37 @@ public partial class MainWindow : Window
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    [DllImport("user32.dll")]
+    private static extern bool RedrawWindow(IntPtr hwnd, IntPtr updateRect, IntPtr updateRegion, uint flags);
+
     public static void ApplyDarkTitleBar(Window window)
     {
-        try
-        {
-            var hwnd = new WindowInteropHelper(window).Handle;
-            if (hwnd == IntPtr.Zero) return;
-            var isDark = window.Background is SolidColorBrush brush && brush.Color.R < 100;
-            int useDarkMode = isDark ? 1 : 0;
-            if (DwmSetWindowAttribute(hwnd, 20, ref useDarkMode, sizeof(int)) != 0)
-                DwmSetWindowAttribute(hwnd, 19, ref useDarkMode, sizeof(int));
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return;
+        var dark = !SystemParameters.HighContrast && window.Background is SolidColorBrush brush && brush.Color.R < 100;
+        int mode = dark ? 1 : 0;
+        // Windows 10 changed the immersive caption attribute in build 18985.
+        int attribute = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18985) ? 20 : 19;
+        if (DwmSetWindowAttribute(hwnd, attribute, ref mode, sizeof(int)) != 0) return;
 
-            // Windows 11 can also match the caption to the app theme instead of the OS accent.
-            if (window.Background is SolidColorBrush caption)
-                SetCaptionColor(hwnd, 35, caption.Color);
-            if (window.Foreground is SolidColorBrush text)
-                SetCaptionColor(hwnd, 36, text.Color);
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemParameters.HighContrast)
+        {
+            if (window.Background is SolidColorBrush caption) SetCaptionColor(hwnd, 35, caption.Color);
+            if (window.Foreground is SolidColorBrush text) SetCaptionColor(hwnd, 36, text.Color);
         }
-        catch { }
+        else
+        {
+            // Win10 owns both caption colours. Repaint the non-client frame after
+            // the native caption buttons have been created, including on theme changes.
+            window.Dispatcher.InvokeAsync(() =>
+            {
+                if (window.IsVisible && new WindowInteropHelper(window).Handle == hwnd)
+                {
+                    const uint invalidate = 0x0001, frame = 0x0400, noChildren = 0x0040;
+                    RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, invalidate | frame | noChildren);
+                }
+            }, DispatcherPriority.Loaded);
+        }
     }
 
     private static void SetCaptionColor(IntPtr hwnd, int attribute, Color color)
@@ -222,7 +236,11 @@ public partial class MainWindow : Window
     {
         var importer = new LitResLinksWindow(catalog, dataFolder) { Owner = this };
         importer.ShowDialog();
-        if (importer.CatalogChanged && IsLoaded) await RefreshAsync();
+        if (importer.CatalogChanged && IsLoaded)
+        {
+            await UpdateGenresAsync();
+            await RefreshAsync();
+        }
     }
 
     private async void ShowStatistics(object sender, RoutedEventArgs e)
@@ -715,7 +733,8 @@ public partial class MainWindow : Window
         RatingOn.Text = string.Join(" ", Enumerable.Repeat("★", rating)) + (rating > 0 ? " " : "");
         RatingOff.Text = string.Join(" ", Enumerable.Repeat("★", 5 - rating));
         RatingNote.Text = book.Rating is null ? "Без оценки" : $"{rating} из 5";
-        Fact[] fields = [new("Серия", book.Series), new("Жанры", book.Genres), new("Издательство", book.Publisher), new("Год", book.Year?.ToString()),
+        Fact[] fields = [new("Серия", book.Series), new("Номер в серии", book.SeriesNumber), new("Дата написания", book.WrittenDate), new("Возраст", book.AgeRating), new("Теги", book.Tags),
+            new("Жанры", book.Genres), new("Издательство", book.Publisher), new("Год", book.Year?.ToString()),
             new("Страниц", book.Pages?.ToString()), new("ISBN", book.Isbn), new("Язык", book.Language), new("Формат", book.EditionFormat),
             new("Расположение", book.Location), new("Оригинальное название", book.OriginalTitle)];
         var facts = fields.Where(field => !string.IsNullOrWhiteSpace(field.Value)).ToArray();

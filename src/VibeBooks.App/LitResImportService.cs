@@ -15,7 +15,9 @@ internal static class LitResImportService
         var prepared = new LitResBook[selection.Length];
         int processed = 0, failed = 0;
         const LitResImportFields detailFields = LitResImportFields.Description | LitResImportFields.Isbn | LitResImportFields.Publisher
-            | LitResImportFields.Language | LitResImportFields.Year | LitResImportFields.Pages;
+            | LitResImportFields.Language | LitResImportFields.Year | LitResImportFields.Pages
+            | LitResImportFields.Genres | LitResImportFields.Series | LitResImportFields.Translators
+            | LitResImportFields.Tags | LitResImportFields.AgeRating | LitResImportFields.SeriesNumber | LitResImportFields.WrittenDate;
         var lookup = fetchDetails && (fields & detailFields) != 0 ? new LitResLinkLookup() : null;
         var downloadCover = fields.HasFlag(LitResImportFields.Cover);
         try

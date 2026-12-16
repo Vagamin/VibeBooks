@@ -62,7 +62,11 @@ public sealed class BookEditor : Window
         AddField(general, "Авторы", nameof(Book.Authors), book.Authors);
         AddField(general, "Оригинальное название", nameof(Book.OriginalTitle), book.OriginalTitle);
         AddField(general, "Переводчики", nameof(Book.Translators), book.Translators);
-        AddField(general, "Серия и номер", nameof(Book.Series), book.Series);
+        AddField(general, "Серия", nameof(Book.Series), book.Series);
+        AddField(general, "Номер в серии", nameof(Book.SeriesNumber), book.SeriesNumber);
+        AddField(general, "Дата написания", nameof(Book.WrittenDate), book.WrittenDate);
+        AddField(general, "Возраст", nameof(Book.AgeRating), book.AgeRating);
+        AddField(general, "Теги", nameof(Book.Tags), book.Tags);
         AddField(general, "Жанры", nameof(Book.Genres), book.Genres, hint: "Перечислите через запятую, например: фантастика, приключения. По жанрам можно фильтровать каталог.");
         AddField(general, "Источники книги", nameof(Book.Sources), string.Join("; ", book.Sources), hint: "Откуда у вас книга. Укажите одну или несколько меток через точку с запятой, например: Литрес; Бумажное издание. Это не источник метаданных.");
         AddField(general, "Аннотация", nameof(Book.Description), book.Description, multiline: true);
@@ -277,6 +281,10 @@ public sealed class BookEditor : Window
             var changes = book with
             {
                 Title = Field(nameof(Book.Title)), Authors = Field(nameof(Book.Authors)), OriginalTitle = Field(nameof(Book.OriginalTitle)),
+                Tags = Field(nameof(Book.Tags)),
+                AgeRating = Field(nameof(Book.AgeRating)),
+                SeriesNumber = Field(nameof(Book.SeriesNumber)),
+                WrittenDate = Field(nameof(Book.WrittenDate)),
                 Translators = Field(nameof(Book.Translators)), Series = Field(nameof(Book.Series)), Genres = Field(nameof(Book.Genres)),
                 Description = Field(nameof(Book.Description)), Isbn = Field(nameof(Book.Isbn)), Publisher = Field(nameof(Book.Publisher)),
                 Language = Field(nameof(Book.Language)), Year = Number(nameof(Book.Year), "Год", 9999), Pages = Number(nameof(Book.Pages), "Страниц", int.MaxValue),

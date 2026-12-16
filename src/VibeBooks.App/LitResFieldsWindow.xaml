@@ -15,7 +15,9 @@
       <TextBlock Text="Выбор применяется ко всем отмеченным книгам. Название, автор, формат и метка «Литрес» входят в базовую карточку. Снятие переключателя не удаляет уже сохранённые данные."
                  Style="{StaticResource SupportingText}" Margin="0,4,0,12" />
       <Border Style="{StaticResource InsetPanel}">
-        <UniformGrid x:Name="FieldRows" Columns="2" />
+        <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto">
+          <UniformGrid x:Name="FieldRows" Columns="2" />
+        </ScrollViewer>
       </Border>
     </StackPanel>
   </DockPanel>

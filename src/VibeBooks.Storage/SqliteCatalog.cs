@@ -284,6 +284,12 @@ public sealed partial class SqliteCatalog : ICatalog
         {
             var filled = book with
             {
+                Tags = Fill(book.Tags, item.Tags), AgeRating = Fill(book.AgeRating, item.AgeRating),
+                WrittenDate = Fill(book.WrittenDate, item.WrittenDate),
+                SeriesNumber = string.IsNullOrWhiteSpace(book.Series) || string.Equals(book.Series.Trim(), item.Series.Trim(), StringComparison.OrdinalIgnoreCase)
+                    ? Fill(book.SeriesNumber, item.SeriesNumber) : book.SeriesNumber,
+                Genres = Fill(book.Genres, item.Genres), Series = Fill(book.Series, item.Series),
+                Translators = Fill(book.Translators, item.Translators),
                 Description = Fill(book.Description, item.Description), Isbn = Fill(book.Isbn, item.Isbn),
                 Publisher = Fill(book.Publisher, item.Publisher), Language = Fill(book.Language, item.Language),
                 Year = book.Year ?? item.Year, Pages = book.Pages ?? item.Pages
@@ -354,6 +360,8 @@ public sealed partial class SqliteCatalog : ICatalog
 
             var imported = new Book { LitResId = item.Id, LitResUrl = item.PageUrl, Title = item.Title, Authors = item.Authors,
                  EditionFormat = item.Format, CoverPath = ApplyCover(item), Sources = ["Литрес"],
+                 Tags = item.Tags, AgeRating = item.AgeRating, WrittenDate = item.WrittenDate, SeriesNumber = item.SeriesNumber,
+                 Genres = item.Genres, Series = item.Series, Translators = item.Translators,
                  Description = item.Description, Isbn = item.Isbn, Publisher = item.Publisher, Language = item.Language, Year = item.Year, Pages = item.Pages,
                  Status = item.Status ?? ReadingStatus.Planned };
             Save(command, imported);
@@ -460,6 +468,7 @@ public sealed partial class SqliteCatalog : ICatalog
                     string.IsNullOrWhiteSpace(book.Title) || book.Title != reader.GetString(1) || book.Authors != reader.GetString(2) ||
                     !Enum.IsDefined(book.Status) || (int)book.Status != reader.GetInt64(6) || book.Isbn is null ||
                     book.Sources is null || book.Sources.Any(s => s is null) || book.Files is null || book.Files.Any(f => f is null || string.IsNullOrWhiteSpace(f.Path)) ||
+                     book.Tags is null || book.SeriesNumber is null || book.WrittenDate is null || book.AgeRating is null ||
                      book.Genres is null || book.Translators is null || book.EditionFormat is null || book.Shelves is null || book.Shelves.Any(s => s is null))
                     throw new InvalidDataException(invalid);
                 // Relative paths belong to the destination data folder, not the folder containing the backup.

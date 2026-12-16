@@ -86,7 +86,7 @@ public sealed class ShelfBook : Decorator
                 viewport = view;
                 RenderOptions.SetBitmapScalingMode(view, BitmapScalingMode.HighQuality);
                 grid.Children.Add(edges);
-                view.Children.Add(new ModelVisual3D { Content = new Model3DGroup { Children = { new AmbientLight(Color.FromRgb(135, 135, 138)), new DirectionalLight(Color.FromRgb(149, 146, 142), new(.6, -.8, -1)), new DirectionalLight(Color.FromRgb(78, 78, 80), new(-1, -.3, .3)), volume } } });
+                view.Children.Add(new ModelVisual3D { Content = new Model3DGroup { Children = { new AmbientLight(Color.FromRgb(135, 135, 138)), new DirectionalLight(Color.FromRgb(82, 80, 78), new(.6, -.8, -1)), new DirectionalLight(Color.FromRgb(67, 66, 64), new(.6, .8, -1)), new DirectionalLight(Color.FromRgb(78, 78, 80), new(-1, -.3, .3)), volume } } });
             }
             camera.FieldOfView = 360 / PI * Atan(1.11 * Max(1, size.Width) / (Distance * Max(1, size.Height)));
             if (dirty) { Prepare(); dirty = false; }
@@ -207,13 +207,14 @@ public sealed class ShelfBook : Decorator
                 dc.DrawGeometry(null, pen, frame);
                 dc.Pop();
             }
-            Edge(1, depth);
+            if (eyeY >= -1) Edge(1, depth);
             // Leave the lower silhouette to the mesh and its contact shadow.
             if (Abs(eyeY) > 1)
             {
                 var y = Sign(eyeY);
+                if (y < 0) Edge(y, depth);
                 Edge(y, -depth);
-                dc.DrawLine(rim, Project(-.7209, y, depth), Project(-.7209, y, -depth));
+                // The rounded spine already closes the ends; a straight chord crosses the binding.
             }
         }
     }

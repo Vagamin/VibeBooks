@@ -117,6 +117,8 @@ public sealed partial class LitResLinkLookup
                 best = best with
                 {
                     Authors = authors,
+                    Genres = Prefer(best.Genres, Names(item, "genre"), 1000),
+                    Translators = Prefer(best.Translators, Names(item, "translator"), 500),
                     CoverUrl = best.CoverUrl ?? LitResCoverSource.Validate(Text(item, "image"), id),
                     PageUrl = best.PageUrl ?? page?.AbsoluteUri,
                     Description = best.Description.Length > 0 ? best.Description : description,
@@ -130,7 +132,75 @@ public sealed partial class LitResLinkLookup
             }
             catch (JsonException) { }
         }
-        return best;
+        return best is null ? null : EnrichFromPage(html, best);
+    }
+
+    private static string Names(JsonElement item, string key, string? role = null)
+    {
+        if (!item.TryGetProperty(key, out var value)) return "";
+        IEnumerable<JsonElement> entries = value.ValueKind == JsonValueKind.Array ? value.EnumerateArray() : [value];
+        return string.Join(", ", entries.Where(e => role == null || Text(e, "role") == role)
+            .Select(e => role == null ? Name(e) : Text(e, "full_name"))
+            .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).Take(30));
+    }
+
+    // LitRes sends the detailed edition as JSON inside a sequence of Next.js text chunks.
+    // Decode the strings only. Related editions and recommendations have their own IDs.
+    private static LitResBook EnrichFromPage(string html, LitResBook book)
+    {
+        var data = new StringBuilder();
+        const string marker = "self.__next_f.push([1,";
+        int start = 0;
+        while ((start = html.IndexOf(marker, start, StringComparison.Ordinal)) >= 0)
+        {
+            start += marker.Length;
+            int end = html.IndexOf("</script>", start, StringComparison.OrdinalIgnoreCase);
+            if (end < 0) break;
+            var chunk = html.AsSpan(start, end - start).Trim().TrimEnd(';').TrimEnd();
+            if (!chunk.EndsWith("])")) continue;
+            try { data.Append(JsonSerializer.Deserialize<string>(chunk[..^2])); }
+            catch (JsonException) { }
+        }
+        var payload = data.ToString();
+        var prefix = "{\"id\":" + book.Id + ",";
+        int offset = 0;
+        for (int attempt = 0; attempt < 32; attempt++)
+        {
+            int index = payload.IndexOf(prefix, offset, StringComparison.Ordinal);
+            if (index < 0) break;
+            offset = index + prefix.Length;
+            try
+            {
+                var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(payload[index..Math.Min(payload.Length, index + 262144)]));
+                using var document = JsonDocument.ParseValue(ref reader);
+                var item = document.RootElement;
+                if (Text(item, "title") is null || (!item.TryGetProperty("genres", out _) && !item.TryGetProperty("tags", out _))) continue;
+                var age = item.TryGetProperty("min_age", out var ageValue) &&
+                    int.TryParse(ageValue.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out int years) && years is >= 0 and <= 21
+                    ? $"{years}+" : "";
+                var date = Text(item, "date_written_at");
+                var written = DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+                    ? day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) : "";
+                // A single number cannot describe several independent series.
+                var order = item.TryGetProperty("series", out var series) && series.ValueKind == JsonValueKind.Array &&
+                    series.GetArrayLength() == 1 && series[0].ValueKind == JsonValueKind.Object && Text(series[0], "name") is { Length: > 0 and <= 500 }
+                    ? Integer(series[0], "art_order")?.ToString(CultureInfo.InvariantCulture) ?? "" : "";
+                return book with
+                {
+                    Tags = Prefer(book.Tags, Names(item, "tags"), 1500),
+                    AgeRating = age,
+                    WrittenDate = written,
+                    SeriesNumber = order,
+                    Genres = Prefer(book.Genres, Names(item, "genres"), 1000),
+                    Series = Prefer(book.Series, Names(item, "series"), 500),
+                    Translators = Prefer(book.Translators, Names(item, "persons", "translator"), 500),
+                    Language = Prefer(book.Language, Text(item, "language_code"), 60),
+                    Isbn = Prefer(book.Isbn, Text(item, "isbn"), 40)
+                };
+            }
+            catch (JsonException) { }
+        }
+        return book;
     }
 
     private static string Prefer(string current, string? value, int max) => current.Length == 0 && value is { Length: > 0 } && value.Length <= max ? value : current;

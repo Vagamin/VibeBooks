@@ -2,6 +2,13 @@ namespace VibeBooks.Core;
 
 public sealed record LitResBook(string Id, string Title, string Authors, string Format)
 {
+    public string Tags { get; init; } = "";
+    public string AgeRating { get; init; } = "";
+    public string SeriesNumber { get; init; } = "";
+    public string WrittenDate { get; init; } = "";
+    public string Genres { get; init; } = "";
+    public string Series { get; init; } = "";
+    public string Translators { get; init; } = "";
     public string Description { get; init; } = "";
     public string Isbn { get; init; } = "";
     public string Publisher { get; init; } = "";

@@ -280,10 +280,18 @@ try
         https://www.litres.ru/book/a/redirect-789/
         """, default);
     Check(links.Books.SequenceEqual([new("123", "Книга", "Первый, Второй", "Электронная книга") { PageUrl = "https://www.litres.ru/book/a/book-123/",
-        Description = "Абзац & текст\nДалее", Isbn = "9785000000124", Publisher = "Издатель", Year = 2024, Pages = 100 },
+        Description = "Абзац & текст\nДалее", Isbn = "9785000000124", Publisher = "Издатель", Year = 2024, Tags = "Magic", SeriesNumber = "2", WrittenDate = "10.03.1999", AgeRating = "0+", Genres = "Fantasy, Drama", Translators = "Tom", Series = "Cycle", Language = "ru", Pages = 100 },
         new("456", "Аудио", "Автор", "Аудиокнига") { PageUrl = "https://www.litres.ru/audiobook/a/audio-456/" }]), "LitRes link metadata and deduplication");
     Check(links.InvalidLines.SequenceEqual([4]) && links.FailedLines.SequenceEqual([5]), "LitRes reports bad links and rejects external redirects");
 
+    Check(catalog.ImportLitRes([links.Books[0] with { Genres = "", Tags = "", SeriesNumber = "" }]).Added == 1, "LitRes adds new edition");
+    var editionId = catalog.Search("").Single().Id;
+    Check(catalog.Get(editionId) is { Translators: "Tom", Series: "Cycle", WrittenDate: "10.03.1999", AgeRating: "0+" }, "LitRes saves edition details");
+    Check(catalog.ImportLitRes([links.Books[0]]).UpdatedMetadata == 1 &&
+        catalog.Get(editionId) is { Genres: "Fantasy, Drama", Tags: "Magic", SeriesNumber: "2" }, "LitRes enriches missing fields");
+    catalog.ImportLitRes([links.Books[0] with { Genres = "Other" }]);
+    Check(catalog.Get(editionId)?.Genres == "Fantasy, Drama", "LitRes preserves local genres");
+    catalog.Delete(editionId);
     var liveIndex = Array.IndexOf(args, "--litres-url");
     if (liveIndex >= 0 && liveIndex + 1 < args.Length)
     {
@@ -291,6 +299,8 @@ try
         Check(live.Books.Count == 1, "live public LitRes metadata");
         Check(live.Books[0] is { Description.Length: > 0, PageUrl: not null }, "live annotation and link");
         Check(await LitResCoverSource.DownloadAsync(live.Books[0]) is { Length: > 0 }, "live public LitRes cover");
+        Console.WriteLine($"Tags: {live.Books[0].Tags}; age: {live.Books[0].AgeRating}; written: {live.Books[0].WrittenDate}; order: {live.Books[0].SeriesNumber}");
+        Console.WriteLine($"Genres: {live.Books[0].Genres}; series: {live.Books[0].Series}; translators: {live.Books[0].Translators}; language: {live.Books[0].Language}");
         Console.WriteLine($"LitRes: {live.Books[0].Title} — {live.Books[0].Authors}");
     }
 
@@ -347,6 +357,8 @@ sealed class LitResPages : HttpMessageHandler
         {
             "/book/a/book-123/" => Ok("""
                 <script type="application/ld+json">{"@type":"Product","name":"Книга","author":[{"name":"Первый"},{"name":"Второй"}]}</script>
+                <script>self.__next_f.push([1,"{\"id\":456,\"title\":\"Related\",\"genres\":[\"Wrong\"]}\n{\"id\":123,\"title\":\"Test\",\"genres\":[{\"name\":\"Fantasy\"},\"Drama\",\"fantasy\"],"])</script>
+                <script>self.__next_f.push([1,"\"series\":[{\"name\":\"Cycle\",\"art_order\":2}],\"min_age\":0,\"date_written_at\":\"1999-03-10\",\"tags\":[{\"name\":\"Magic\"},\"magic\"],\"language_code\":\"ru\",\"persons\":[{\"role\":\"translator\",\"full_name\":\"Tom\"},{\"role\":\"reader\",\"full_name\":\"Bob\"}]}"])</script>
                 <script type="application/ld+json">{"@type":"Book","name":"Книга","description":"<p>Абзац &amp; текст</p><p>Далее</p>","isbn":"9785000000124","publisher":{"name":"Издатель"},"datePublished":"2024-02-12","numberOfPages":100}</script>
                 """),
             "/audiobook/a/audio-456/" => Ok("""<script type='application/ld+json'>{"@type":"Product","name":"Аудио","author":{"name":"Автор"}}</script>"""),
