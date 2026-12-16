@@ -57,7 +57,10 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
         var first = Math.Max(0, (int)(VerticalOffset / RowHeight));
         var end = Math.Min(TotalRows, (int)Math.Ceiling((VerticalOffset + RenderSize.Height) / RowHeight) + 1);
 
-        const double deckDepth = 23;
+        // At 23 degrees yaw and 15 degrees pitch the far corner of a thick
+        // book projects about 31 DIPs behind its nearest contact point.
+        const double rearDepth = 35, frontDepth = 11;
+        const double deckDepth = rearDepth + frontDepth;
         const double boardThickness = 11;
 
 
@@ -65,12 +68,12 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
         {
             var top = row * RowHeight - VerticalOffset;
             var seat = top + RowHeight - BookMargin.Bottom;
-            var backWallY = seat - 12;          // where the back wall meets the shelf surface
+            var backWallY = seat - rearDepth;          // where the back wall meets the shelf surface
             var frontLipY = backWallY + deckDepth;
 
             // 1. Recessed alcove back wall with overhead & side ambient occlusion.
             // Continue the wall up to the previous board, including its cast shadow.
-            var ceiling = row == 0 ? top : top - BookMargin.Bottom + 11 + boardThickness;
+            var ceiling = row == 0 ? top : top - BookMargin.Bottom + frontDepth + boardThickness;
             var bay = new Rect(0, ceiling, width, backWallY - ceiling);
             dc.DrawRectangle(Niche, null, bay);
             dc.DrawRectangle(NicheWarmth, null, bay);
