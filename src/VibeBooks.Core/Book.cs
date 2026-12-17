@@ -55,6 +55,8 @@ public sealed record BookFile(Guid Id, string Path)
 
 public sealed record BookListItem(Guid Id, string Title, string Authors, ReadingStatus Status, string? CoverPath = null, string Genres = "")
 {
+    public string Series { get; init; } = string.Empty;
+    public string SeriesNumber { get; init; } = string.Empty;
     public IReadOnlyList<string> Shelves { get; init; } = [];
     public int? Pages { get; init; }
 }

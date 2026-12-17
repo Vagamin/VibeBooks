@@ -1,0 +1,4 @@
+﻿CD + Jewel Case by blue man group (https://sketchfab.com/bloobloo)
+https://sketchfab.com/3d-models/cd-jewel-case-f6c8386e76e54918b551ebdd276479dd
+Creative Commons Attribution 4.0 International https://creativecommons.org/licenses/by/4.0/
+VibeBooks adaptation: extracted mesh geometry, changed placement, materials, cover art and lid animation.

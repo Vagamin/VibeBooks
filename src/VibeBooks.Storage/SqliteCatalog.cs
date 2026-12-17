@@ -96,7 +96,7 @@ public sealed partial class SqliteCatalog : ICatalog
         }
         if (withFiles) clauses.Add("json_array_length(details, '$.Files') > 0");
         var where = clauses.Count == 0 ? "" : " WHERE " + string.Join(" AND ", clauses);
-        command.CommandText = "SELECT id, title, authors, status, json_extract(details, '$.CoverPath'), json_extract(details, '$.Genres'), json_extract(details, '$.Shelves'), json_extract(details, '$.Pages') FROM books" + where + " ORDER BY title_key, authors_key, id";
+        command.CommandText = "SELECT id, title, authors, status, json_extract(details, '$.CoverPath'), json_extract(details, '$.Genres'), json_extract(details, '$.Shelves'), json_extract(details, '$.Pages'), json_extract(details, '$.Series'), json_extract(details, '$.SeriesNumber') FROM books" + where + " ORDER BY title_key, authors_key, id";
         using var reader = command.ExecuteReader();
         var books = new List<BookListItem>();
         while (reader.Read())
@@ -106,6 +106,8 @@ public sealed partial class SqliteCatalog : ICatalog
                 reader.IsDBNull(4) ? null : ResolvePath(reader.GetString(4)), reader.IsDBNull(5) ? "" : reader.GetString(5))
             {
                 Shelves = shelves is null or "[]" ? [] : JsonSerializer.Deserialize<string[]>(shelves) ?? [],
+                Series = reader.GetValue(8).ToString()?.Trim() ?? string.Empty,
+                SeriesNumber = reader.GetValue(9).ToString()?.Trim() ?? string.Empty,
                 Pages = reader.GetValue(7) is long pages && pages is > 0 and <= int.MaxValue ? (int)pages : null
             });
         }

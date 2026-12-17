@@ -7,17 +7,24 @@ namespace VibeBooks.App;
 
 public class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
 {
+    protected virtual Size ChildSize(double width, double height) => new(width, height);
+    protected virtual void PlaceChild(UIElement child, int index, Rect cell) => child.Arrange(cell);
     protected virtual double TargetColumnWidth => 146;
     protected virtual double GetRowHeight(double columnWidth) => Math.Ceiling(Math.Max(0, columnWidth - 20) * 1.5) + 68;
     protected double RowHeight { get; private set; } = 1;
     protected int TotalRows { get; private set; }
     public int Columns { get; private set; } = 1;
+    private int anchorBook;
+    private double anchorOffset = -1;
 
     protected override Size MeasureOverride(Size availableSize)
     {
         var owner = ItemsControl.GetItemsOwner(this);
         var count = owner?.Items.Count ?? 0;
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : TargetColumnWidth;
+        // Preserve the book at the top when zoom changes the number of columns.
+        int oldColumns = Columns;
+        double oldRowHeight = RowHeight;
         Columns = Math.Max(1, (int)(width / TargetColumnWidth));
         var columnWidth = width / Columns;
         // Tile margins and frame take 20 DIPs horizontally. Reserve room for both text lines.
@@ -25,7 +32,14 @@ public class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
         TotalRows = (int)Math.Ceiling(count / (double)Columns);
         double extent = TotalRows * rowHeight;
         double height = double.IsFinite(availableSize.Height) ? availableSize.Height : extent;
-        var offset = Math.Clamp(VerticalOffset, 0, Math.Max(0, extent - height));
+        double top = VerticalOffset / oldRowHeight;
+        if (anchorOffset != VerticalOffset || anchorBook >= count)
+            anchorBook = (int)top * oldColumns;
+        double requestedOffset = VerticalOffset;
+        if (oldColumns != Columns || oldRowHeight != rowHeight)
+            requestedOffset = (anchorBook / Columns + (top - Math.Floor(top))) * rowHeight;
+        var offset = Math.Clamp(requestedOffset, 0, Math.Max(0, extent - height));
+        anchorOffset = offset;
         if (ExtentHeight != extent || ViewportHeight != height || ViewportWidth != width || VerticalOffset != offset)
         {
             ExtentHeight = extent;
@@ -63,7 +77,7 @@ public class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
                         InsertInternalChild(childIndex, child);
                         generator.PrepareItemContainer(child);
                     }
-                    child.Measure(new Size(columnWidth, rowHeight));
+                    child.Measure(ChildSize(columnWidth, rowHeight));
                 }
         }
         return new Size(width, Math.Min(height, extent));
@@ -76,7 +90,7 @@ public class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
         {
             int index = ItemContainerGenerator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0));
             if (index < 0) continue;
-            InternalChildren[i].Arrange(new Rect(index % Columns * width, index / Columns * RowHeight - VerticalOffset, width, RowHeight));
+            PlaceChild(InternalChildren[i], index, new Rect(index % Columns * width, index / Columns * RowHeight - VerticalOffset, width, RowHeight));
         }
         return finalSize;
     }
@@ -148,4 +162,40 @@ public class AdaptiveTileGrid : VirtualizingPanel, IScrollInfo
     public void MouseWheelRight() { }
     public void PageLeft() { }
     public void PageRight() { }
+}
+
+// A tile keeps its natural width across column changes. Extra space belongs
+// at the outer edges, not between adjacent covers.
+public sealed class CoverTileGrid : AdaptiveTileGrid
+{
+    private readonly ScaleTransform tileScale = new();
+    private double Zoom => BookshelfPanel.GetZoom(this);
+    // The item template already includes 20 DIPs of horizontal padding.
+    // Share the outer margins while preserving the cover and caption sizes.
+    private double NaturalWidth => base.TargetColumnWidth;
+    private double NaturalHeight => base.GetRowHeight(NaturalWidth);
+    private const double SharedMargin = 4;
+    protected override double TargetColumnWidth => (NaturalWidth - SharedMargin) * Zoom;
+    protected override double GetRowHeight(double columnWidth) => NaturalHeight * Zoom;
+    protected override Size ChildSize(double width, double height) => new(NaturalWidth, NaturalHeight);
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        tileScale.ScaleX = tileScale.ScaleY = Zoom;
+        return base.ArrangeOverride(finalSize);
+    }
+
+    protected override void PlaceChild(UIElement child, int index, Rect cell)
+    {
+        if (child.RenderTransform != tileScale)
+        {
+            child.RenderTransformOrigin = new Point(.5, 0);
+            child.RenderTransform = tileScale;
+        }
+        // Center the full grid, keeping incomplete rows aligned to its first column.
+        double pitch = Math.Min(cell.Width, TargetColumnWidth + 4 * Zoom);
+        double inset = (cell.Width - pitch) * Columns / 2;
+        double center = inset + (index % Columns + .5) * pitch;
+        child.Arrange(new Rect(center - NaturalWidth / 2, cell.Top, NaturalWidth, NaturalHeight));
+    }
 }

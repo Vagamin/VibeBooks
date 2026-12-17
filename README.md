@@ -92,3 +92,17 @@ dotnet run --project tests/VibeBooks.Checks -c Release -- --large
 
 ### 3D model
 [Book](https://sketchfab.com/3d-models/book-fc1b43e332d147edb7dca8f89cffa4d7) by [Eric Fan](https://sketchfab.com/ericfan1992), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted for VibeBooks: scale, thickness, UV mapping, materials and spine lettering.
+
+## Что нового в VibeBooks 1.6.0
+
+- Книжная полка с аппаратным ускорением, сглаживанием обложек и плавным масштабированием. Для компьютеров без доступного WebGL 2 предусмотрен резервный режим.
+- В 3D-режиме нажмите Alt и щёлкните по книге, чтобы рассмотреть её. Вращайте левой кнопкой мыши, перемещайте правой, меняйте масштаб колёсиком. Esc возвращает книгу на полку.
+- Аудиокниги отображаются в CD-боксах. Пробел открывает и закрывает крышку в увеличенном режиме.
+- Ускорена прокрутка благодаря предварительной загрузке и дисковому кэшу обложек. При длительном переходе в другой режим полка освобождает графические ресурсы.
+- Обновлены галерея, карточки книг, статистика, фильтры и переключатели в обеих темах.
+
+### Установка
+Для Windows x64 скачайте **VibeBooks-win-x64.exe**. Установщик и отдельная установка .NET не нужны. Для аппаратной 3D-полки требуется Microsoft Edge WebView2 Runtime. Обновиться можно через «Настройки → Проверить обновления».
+
+### Авторы
+Модель [CD + Jewel Case](https://sketchfab.com/3d-models/cd-jewel-case-f6c8386e76e54918b551ebdd276479dd) — [blue man group](https://sketchfab.com/bloobloo), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Для VibeBooks адаптированы геометрия, материалы, полиграфия и анимация крышки.

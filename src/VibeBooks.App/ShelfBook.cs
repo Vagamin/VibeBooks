@@ -16,8 +16,22 @@ public sealed partial class ShelfBook : Decorator
     readonly Model3DGroup volume = new();
     readonly EdgeOverlay edges;
     readonly HeadStrip head;
-    readonly BitmapCache restingCache = new(2);
+    readonly BitmapCache restingCache = new(3);
     BitmapCache? inspectionCache;
+    private double inspectionResolution = 6;
+
+    internal void SetInspectionResolution(double displayScale)
+    {
+        // Use discrete levels to avoid reallocating a render target on every wheel tick.
+        // Keep the long edge within a 2048-pixel texture on high-DPI displays.
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double edge = Max(ActualWidth * dpi.DpiScaleX, ActualHeight * dpi.DpiScaleY);
+        if (edge <= 0) return;
+        double requested = displayScale <= 3 ? 6 : displayScale <= 4 ? 8 : 10;
+        inspectionResolution = Min(requested, 2048d / edge);
+        if (inspectionCache != null && Abs(inspectionCache.RenderAtScale - inspectionResolution) > .001)
+            inspectionCache.RenderAtScale = inspectionResolution;
+    }
     sealed class InspectionFilter : System.Windows.Media.Effects.ShaderEffect
     {
         static readonly DependencyProperty InputProperty = RegisterPixelShaderSamplerProperty(
@@ -120,6 +134,14 @@ public sealed partial class ShelfBook : Decorator
         }
         Child?.Arrange(new Rect(size)); return size;
     }
+    private Vector? orbit;
+    internal Vector Orientation => new(yaw.Angle, pitch.Angle);
+    internal void Orbit(Vector? rotation)
+    {
+        orbit = rotation;
+        UpdateJacket();
+    }
+
     void UpdateJacket()
     {
         // Only rotate the rigid model. Keep the lens fixed throughout the gesture.
@@ -128,6 +150,11 @@ public sealed partial class ShelfBook : Decorator
         // Keep the top page block visible throughout hover. Blend back to the
         // inspection camera as the book leaves the shelf.
         pitch.Angle = 15 - 1.5 * shelfTurn - 8 * Lift - 19 * Pitch - 12 * Pow(Max(0, Pitch), 2);
+        if (inspection && orbit is Vector rotation)
+        {
+            yaw.Angle = rotation.X;
+            pitch.Angle = rotation.Y;
+        }
         double offset = 0;
         if (Lift < 1)
         {
@@ -141,16 +168,17 @@ public sealed partial class ShelfBook : Decorator
         camera.Position = new Point3D(0, offset * (1 - Lift), Distance);
         if (viewport != null)
         {
-            // The inspection transform enlarges the viewport by up to 2.85x.
+            // Keep a supersampled silhouette at both the opening and wheel zoom levels.
             // Cache only the active enlarged mesh above its destination resolution.
             // Apply to the parent, so the filter sees the final display pixels.
             if (inspection && Child is Grid { Effect: null } layer)
                 layer.Effect = InspectionFilter.Shared;
-            var cache = inspection ? inspectionCache ??= new BitmapCache(6) : restingCache;
+            var cache = inspection ? inspectionCache ??= new BitmapCache(inspectionResolution) : restingCache;
             if (viewport.CacheMode != cache) viewport.CacheMode = cache;
         }
         if (IsArrangeValid) UpdateLowerClip(RenderSize);
         if (!inspection) head.InvalidateVisual();
+        // Keep the antialiased silhouette active through the entire orbit.
         edges.InvalidateVisual();
     }
 
@@ -160,6 +188,11 @@ public sealed partial class ShelfBook : Decorator
     {
         if (viewport == null) return;
         var m = volume.Transform.Value;
+        if (inspection && orbit.HasValue)
+        {
+            viewport.Clip = null;
+            return;
+        }
         var eye = camera.Position;
         double facing = eye.Y * m.M22 + Distance * m.M23 + 1;
         if (size.IsEmpty || size.Height <= 0 || facing <= 0)
@@ -180,7 +213,8 @@ public sealed partial class ShelfBook : Decorator
         var clip = new StreamGeometry();
         using (var path = clip.Open())
         {
-            double top = inspection ? -size.Height : HeadStrip.Cut(this, size.Height);
+            // Underpaint the separately antialiased head strip so fractional zoom cannot expose the shelf at the seam.
+            double top = inspection ? -size.Height : HeadStrip.Cut(this, size.Height) - 2.0;
             path.BeginFigure(new Point(-size.Width, top), true, true);
             path.LineTo(new Point(2 * size.Width, top), false, false);
             path.LineTo(new Point(2 * size.Width, right.Y), false, false);
@@ -198,8 +232,74 @@ public sealed partial class ShelfBook : Decorator
     {
         Pen? rim;
         double strokeWidth;
+        private void DrawOrbitEdges(DrawingContext dc)
+        {
+            // Select only the external outline: adjacent faces must disagree
+            // on visibility. A front-only contour would bleed through the back.
+            if (ActualHeight <= 0 || ActualWidth <= 0) return;
+            var matrix = book.volume.Transform.Value;
+            var eye = book.camera.Position;
+            var inverse = matrix;
+            if (!inverse.HasInverse) return;
+            inverse.Invert();
+            var localEye = inverse.Transform(eye);
+            double depth = Round(book.halfDepth * 1000) / 1000;
+            double pixels = PhysicalScale();
+            DrawContour(dc, matrix, eye, depth, localEye, pixels);
+        }
+
+        private double PhysicalScale()
+        {
+            double pixels = VisualTreeHelper.GetDpi(this).DpiScaleY;
+            if (PresentationSource.FromVisual(this)?.RootVisual is Visual root && root != this)
+            {
+                var transform = TransformToAncestor(root);
+                pixels *= (transform.Transform(new Point(0, 1)) - transform.Transform(new Point())).Length;
+            }
+            return Max(.25, pixels);
+        }
+
+        private void DrawContour(DrawingContext dc, Matrix3D matrix, Point3D eye, double depth, Point3D localEye, double pixels)
+        {
+            // Width in physical pixels stays constant at all inspection scales.
+            var pen = new Pen(book.cloth, 1.35 / pixels)
+            {
+                StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round
+            };
+            Point ProjectCorner(double x, double y, double z)
+            {
+                var p = matrix.Transform(new Point3D(x, y, z));
+                double k = ActualHeight / 2.22 * Distance / (Distance - p.Z);
+                return new Point(ActualWidth / 2 + p.X * k, ActualHeight / 2 - (p.Y - eye.Y) * k);
+            }
+            const double left = -.7209, right = .7334;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double z = side * depth;
+                bool boardVisible = side * localEye.Z > depth;
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    if (boardVisible != (end * localEye.Y > 1))
+                        dc.DrawLine(pen, ProjectCorner(left, end, z), ProjectCorner(right, end, z));
+                    double x = end < 0 ? left : right;
+                    if (boardVisible != (end * (localEye.X - x) > 0))
+                        dc.DrawLine(pen, ProjectCorner(x, -1, z), ProjectCorner(x, 1, z));
+                }
+            }
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
+            // Keep the generated jacket's vector frame in the free-rotation pass.
+            // Stop before the old front-only treatment if the back faces us.
+            if (book.orbit.HasValue)
+            {
+                DrawOrbitEdges(dc);
+                var inverse = book.volume.Transform.Value;
+                inverse.Invert();
+                if (inverse.Transform(book.camera.Position).Z <= book.halfDepth) return;
+            }
+
             if (book.cloth is not SolidColorBrush cloth || book.halfDepth <= 0) return;
             double width = .95 / (VisualTreeHelper.GetDpi(this).DpiScaleX * (1 + 1.4 * book.Lift));
             if (rim?.Brush != cloth || width != strokeWidth)
@@ -236,14 +336,38 @@ public sealed partial class ShelfBook : Decorator
                     path.LineTo(Project(left, -top, depth), true, true);
                 }
                 frame.Freeze();
-                var pen = new Pen(foil, ActualHeight * .012 / 2.22) { LineJoin = PenLineJoin.Round };
+                double pixels = PhysicalScale();
+                // The frame is already a vector path. Filter only its coverage,
+                // never the title, by integrating four subpixel offsets.
+                double rule = Max(ActualHeight * .012 / 2.22, 1.35 / pixels);
+                var pen = new Pen(foil, rule) { LineJoin = PenLineJoin.Round };
                 pen.Freeze();
-                dc.PushOpacity(.8);
-                dc.DrawGeometry(null, pen, frame);
-                dc.Pop();
+                if (book.inspection)
+                {
+                    // Opacity chosen so four overlapping samples yield 80% coverage.
+                    double radius = .32 / pixels;
+                    var tint = new SolidColorBrush(foil.Color) { Opacity = 1 - Pow(.2, .25) };
+                    tint.Freeze();
+                    var sample = new Pen(tint, rule) { LineJoin = PenLineJoin.Round };
+                    sample.Freeze();
+                    for (int x = -1; x <= 1; x += 2)
+                        for (int y = -1; y <= 1; y += 2)
+                        {
+                            dc.PushTransform(new TranslateTransform(x * radius, y * radius));
+                            dc.DrawGeometry(null, sample, frame);
+                            dc.Pop();
+                        }
+                }
+                else
+                {
+                    dc.PushOpacity(.8);
+                    dc.DrawGeometry(null, pen, frame);
+                    dc.Pop();
+                }
             }
             // The shelf pose exposes the actual boards; additional strokes cover the paper.
             if (!book.inspection) return;
+            if (book.orbit.HasValue) return;
             if (eyeY >= -1 && eyeY <= 1) Edge(1, depth);
             // Leave the lower silhouette to the mesh and its contact shadow.
             if (eyeY < -1)
@@ -409,7 +533,7 @@ public sealed partial class ShelfBook : Decorator
     const double Hinge = 42, PrintWidth = 720 - Hinge, PrintCenter = Hinge + PrintWidth / 2;
     // A portrait scan can bleed into the margins. Square audio art often has
     // lettering right at the edges, so keep its entire composition in view.
-    static void DrawPrint(DrawingContext dc, ImageSource cover, Color binding)
+    static void DrawPrint(DrawingContext dc, ImageSource cover, Color binding, bool inspection)
     {
         var bitmap = cover as BitmapSource;
         double aspect = bitmap == null ? cover.Width / cover.Height : (double)bitmap.PixelWidth / bitmap.PixelHeight;
@@ -458,8 +582,11 @@ public sealed partial class ShelfBook : Decorator
                         continue;
                     }
                     double y = k == 0 ? gap / 2 : 1000 - gap / 2;
-                    dc.DrawRectangle(foil, null, new Rect(PrintCenter - 114, y, 98, 2));
-                    dc.DrawRectangle(foil, null, new Rect(PrintCenter + 16, y, 98, 2));
+                    // Keep the decorative rules legible when the jacket is reduced to shelf size.
+                    double ruleHeight = inspection ? 2 : 6;
+                    double ruleTop = y + 1 - ruleHeight / 2;
+                    dc.DrawRectangle(foil, null, new Rect(PrintCenter - 114, ruleTop, 98, ruleHeight));
+                    dc.DrawRectangle(foil, null, new Rect(PrintCenter + 16, ruleTop, 98, ruleHeight));
                     dc.PushTransform(new RotateTransform(45, PrintCenter, y + 1));
                     dc.DrawRectangle(foil, null, new Rect(PrintCenter - 5, y - 4, 10, 10));
                     dc.Pop();
@@ -529,7 +656,7 @@ public sealed partial class ShelfBook : Decorator
             dc.DrawRectangle(cloth, null, new Rect(0, 0, 720, 1000));
             if (Cover is { Width: > 0, Height: > 0 } cover)
             {
-                DrawPrint(dc, cover, color);
+                DrawPrint(dc, cover, color, inspection);
             }
             else
             {
@@ -539,11 +666,12 @@ public sealed partial class ShelfBook : Decorator
             }
         }
         Brush artwork = new DrawingBrush(front);
-        if (inspection && Cover is BitmapSource scan && scan.PixelWidth > 240)
+        if (Cover is BitmapSource scan && (!inspection || scan.PixelWidth > 240))
         {
             // Rasterize once at source detail rather than letting WPF choose the
             // resolution of a nested DrawingBrush during each zoom transform.
-            int width = Clamp((int)Ceiling(scan.PixelWidth * 720 / PrintWidth), 720, 1152);
+            // Feed the shelf mesh a detailed texture, not a pre-shrunk screen image.
+            int width = inspection ? Clamp((int)Ceiling(scan.PixelWidth * 720 / PrintWidth), 720, 1152) : 432;
             int height = (int)Round(width * 1000d / 720);
             var visual = new DrawingVisual();
             RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);

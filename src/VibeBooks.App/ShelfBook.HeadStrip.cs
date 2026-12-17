@@ -60,7 +60,8 @@ public sealed partial class ShelfBook
                 if (brush is ImageBrush { ImageSource: BitmapSource source })
                 {
                     bitmap = source;
-                    firstX = source.PixelWidth * 3 / 4;
+                    // Front print needs its full width; the spine uses only its right end.
+                    if (source.PixelWidth > source.PixelHeight) firstX = source.PixelWidth * 3 / 4;
                 }
                 else
                 {

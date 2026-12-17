@@ -93,7 +93,7 @@
                 </DockPanel>
                 <Grid Margin="0,4,0,4">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                  <Border Width="28" Height="28" CornerRadius="8" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="3,8,0,0">
+                  <Border Width="28" Height="28" CornerRadius="{StaticResource ControlRadius}" Background="{DynamicResource AccentSoft}" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="3,8,0,0">
                     <Path Data="{Binding Icon}" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           StrokeLineJoin="Round" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
                   </Border>
@@ -120,7 +120,7 @@
           </ListBox.ItemTemplate>
         </ListBox>
         <StackPanel x:Name="EmptyState" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="320" Margin="12">
-          <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentSoft}" Margin="0,0,0,10" HorizontalAlignment="Center">
+          <Border Width="44" Height="44" CornerRadius="{StaticResource PanelRadius}" Background="{DynamicResource AccentSoft}" Margin="0,0,0,10" HorizontalAlignment="Center">
             <Path Data="M10,2 A8,8 0 1 1 9.99,2 M10,6 V10 L13,12" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"
                   StrokeStartLineCap="Round" Width="20" Height="20" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>

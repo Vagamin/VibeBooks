@@ -7,8 +7,15 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
 {
     // The container and drawing share one baseline so books always stand cleanly on the board.
     public static Thickness BookMargin { get; } = new(8, 20, 8, 38);
-    protected override double TargetColumnWidth => 150;
-    protected override double GetRowHeight(double columnWidth) => ShelfHeight;
+    // The frame and scrollbars stay in viewport coordinates. Only the contents zoom.
+    public static readonly DependencyProperty ZoomProperty = DependencyProperty.RegisterAttached(
+        "Zoom", typeof(double), typeof(BookshelfPanel), new FrameworkPropertyMetadata(1d,
+            FrameworkPropertyMetadataOptions.AffectsMeasure |
+            FrameworkPropertyMetadataOptions.AffectsRender));
+    public static double GetZoom(DependencyObject target) => (double)target.GetValue(ZoomProperty);
+    public static void SetZoom(DependencyObject target, double value) => target.SetValue(ZoomProperty, value);
+    protected override double TargetColumnWidth => BookSlot * GetZoom(this);
+    protected override double GetRowHeight(double columnWidth) => ShelfHeight * GetZoom(this);
     public const double ShelfHeight = 252;
 
     public static readonly DependencyProperty NicheProperty = Register(nameof(Niche));
@@ -37,10 +44,30 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
     private static DependencyProperty Register(string name) => DependencyProperty.Register(name, typeof(Brush), typeof(BookshelfPanel),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    // Keep cover geometry at its natural size. Changing the zoom no longer
+    // measures every book's template or rebuilds its drawing at a new size.
+    private const double BookSlot = 150;
+    private readonly ScaleTransform bookScale = new();
+    protected override Size ChildSize(double width, double height) => new(BookSlot, ShelfHeight);
+
+    protected override void PlaceChild(UIElement child, int index, Rect cell)
+    {
+        // Change rows atomically. Independent horizontal animations can move
+        // a book into the slot just occupied by a book from the next row.
+        if (child.RenderTransform != bookScale)
+        {
+            child.RenderTransformOrigin = new Point(.5, 0);
+            child.RenderTransform = bookScale;
+        }
+        double left = cell.Left + (cell.Width - BookSlot) * .5;
+        child.Arrange(new Rect(left, cell.Top, BookSlot, ShelfHeight));
+    }
     private readonly RectangleGeometry viewport = new() { RadiusX = 10, RadiusY = 10 };
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        var zoom = GetZoom(this);
+        bookScale.ScaleX = bookScale.ScaleY = zoom;
         var size = base.ArrangeOverride(finalSize);
         // Round the viewport, including the scrolling children, not each individual bay.
         var bounds = new Rect(0, 0, size.Width, Math.Min(size.Height, Math.Max(0, ExtentHeight - VerticalOffset)));
@@ -52,7 +79,8 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
 
     protected override void OnRender(DrawingContext dc)
     {
-        var width = RenderSize.Width;
+        double zoom = GetZoom(this);
+        var width = RenderSize.Width / zoom;
         if (width < 24) return;
         var first = Math.Max(0, (int)(VerticalOffset / RowHeight));
         var end = Math.Min(TotalRows, (int)Math.Ceiling((VerticalOffset + RenderSize.Height) / RowHeight) + 1);
@@ -64,10 +92,11 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
         const double boardThickness = 11;
 
 
+        dc.PushTransform(new ScaleTransform(zoom, zoom));
         for (var row = first; row < end; row++)
         {
-            var top = row * RowHeight - VerticalOffset;
-            var seat = top + RowHeight - BookMargin.Bottom;
+            var top = row * ShelfHeight - VerticalOffset / zoom;
+            var seat = top + ShelfHeight - BookMargin.Bottom;
             var backWallY = seat - rearDepth;          // where the back wall meets the shelf surface
             var frontLipY = backWallY + deckDepth;
 
@@ -80,7 +109,7 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
             dc.DrawRectangle(Linen, null, bay);
             dc.DrawRectangle(row == 0 ? OverheadShadow : UnderShelfShadow, null, new Rect(0, ceiling, width, 33));
             dc.DrawRectangle(BackCornerAO, null, new Rect(0, backWallY - 22, width, 22));
-            var sideWidth = Math.Min(28, width * .12);
+            var sideWidth = Math.Min(28 / zoom, width * .12);
             dc.DrawRectangle(SideLeftShade, null, new Rect(0, ceiling, sideWidth, bay.Height));
             dc.DrawRectangle(SideRightShade, null, new Rect(width - sideWidth, ceiling, sideWidth, bay.Height));
 
@@ -105,6 +134,7 @@ public sealed class BookshelfPanel : AdaptiveTileGrid
             // 4. Cast shadow falling onto the niche below this shelf board.
             if (row == TotalRows - 1) dc.DrawRectangle(UnderShelfShadow, null, new Rect(0, frontLipY + boardThickness, width, 16));
         }
+        dc.Pop();
     }
 
 

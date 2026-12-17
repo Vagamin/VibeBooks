@@ -18,6 +18,9 @@
     <Resource Include="Assets\Inspection.ps" />
     <Resource Include="Assets\icon.png" />
     <Resource Include="Assets\icon.ico" />
+    <EmbeddedResource Include="Assets\ShelfScene.html" LogicalName="ShelfScene.html" />
+    <EmbeddedResource Include="Assets\Jewel.bin" LogicalName="Jewel.bin" />
+    <None Update="Assets\Jewel-LICENSE.txt" ExcludeFromSingleFile="true" TargetPath="Jewel-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets\Book.bin" LogicalName="Book.bin" />
   </ItemGroup>
   <ItemGroup>

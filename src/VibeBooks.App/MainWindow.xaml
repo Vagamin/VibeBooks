@@ -37,13 +37,14 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <ItemsPanelTemplate x:Key="ListPanel"><VirtualizingStackPanel /></ItemsPanelTemplate>
-    <ItemsPanelTemplate x:Key="TilePanel"><local:AdaptiveTileGrid ClipToBounds="True" /></ItemsPanelTemplate>
+    <ItemsPanelTemplate x:Key="TilePanel"><local:CoverTileGrid local:BookshelfPanel.Zoom="{Binding Path=(local:BookshelfPanel.Zoom), RelativeSource={RelativeSource AncestorType=ListBox}}" ClipToBounds="True" /></ItemsPanelTemplate>
     <ItemsPanelTemplate x:Key="ShelfPanel">
-      <local:BookshelfPanel ClipToBounds="True" Niche="{DynamicResource ShelfNiche}" Ledge="{DynamicResource ShelfLedge}"
+      <local:BookshelfPanel local:BookshelfPanel.Zoom="{Binding Path=(local:BookshelfPanel.Zoom), RelativeSource={RelativeSource AncestorType=ListBox}}" ClipToBounds="True" Niche="{DynamicResource ShelfNiche}" Ledge="{DynamicResource ShelfLedge}"
                             Edge="{DynamicResource ShelfEdge}" Deck="{DynamicResource ShelfDeck}"
                             Grain="{DynamicResource ShelfGroove}" />
     </ItemsPanelTemplate>
     <Style x:Key="ShelfContainer" TargetType="ListBoxItem">
+
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="ToolTipService.InitialShowDelay" Value="450" />
       <Setter Property="ToolTipService.BetweenShowDelay" Value="0" />
@@ -125,19 +126,28 @@
       <Style.Triggers><DataTrigger Binding="{Binding Status}" Value="Reading"><Setter Property="Fill" Value="{DynamicResource Accent}" /></DataTrigger><DataTrigger Binding="{Binding Status}" Value="Planned"><Setter Property="Fill" Value="{DynamicResource Star}" /></DataTrigger></Style.Triggers>
     </Style>
     <DataTemplate x:Key="RowTemplate">
-      <DockPanel Margin="14,10">
-        <Ellipse DockPanel.Dock="Right" Style="{StaticResource StatusDot}" Margin="12,0,0,0" ToolTip="{Binding StatusLabel}" />
-        <Border DockPanel.Dock="Left" Width="42" Height="58" CornerRadius="5" Margin="0,0,12,0" Background="{Binding PaletteBrush}" Effect="{DynamicResource ThumbShadow}" ClipToBounds="True">
+      <Grid MinHeight="76" Margin="8,2,10,2" Background="Transparent" ToolTip="{Binding ShelfLabel}" ToolTipService.InitialShowDelay="600" SnapsToDevicePixels="True">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="44" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <local:BookCoverFrame Width="44" Height="66" CornerRadius="4" Background="{Binding PaletteBrush}" ClipToBounds="True" VerticalAlignment="Center">
           <Grid>
-            <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" FontSize="14" Foreground="#FFFFFF" />
-            <Image Stretch="UniformToFill" Loaded="LoadThumbnail" DataContextChanged="ThumbnailChanged" Unloaded="UnloadThumbnail" IsHitTestVisible="False" />
+            <TextBlock Text="{Binding Initial}" FontFamily="Georgia" FontSize="22" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Image Stretch="UniformToFill" Loaded="LoadThumbnail" DataContextChanged="ThumbnailChanged" Unloaded="UnloadThumbnail" RenderOptions.BitmapScalingMode="HighQuality" />
           </Grid>
-        </Border>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-          <TextBlock Text="{Binding Authors}" Foreground="{DynamicResource Quiet}" FontSize="12.5" Margin="0,3,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-      </DockPanel>
+        </local:BookCoverFrame>
+        <Grid Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" FontSize="14" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          <TextBlock Grid.Row="1" Text="{Binding Authors}" Foreground="{DynamicResource Quiet}" FontSize="12.5" Margin="0,1,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          <DockPanel Grid.Row="2" Margin="0,5,0,0">
+            <Ellipse Style="{StaticResource StatusDot}" Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,5,0" />
+            <TextBlock Text="{Binding StatusLabel}" FontSize="11.5" Foreground="{DynamicResource Quiet}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            <TextBlock Text="{Binding ListDetail}" Margin="8,0,0,0" Foreground="{DynamicResource Quiet}" FontSize="11.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </DockPanel>
+        </Grid>
+      </Grid>
     </DataTemplate>
     <DataTemplate x:Key="ShelfTemplate">
       <local:ShelfBook x:Name="Volume" SpineTitle="{Binding Title}" Cover="{Binding Source, ElementName=ShelfCover}" BindingBrush="{Binding PaletteBrush}" BookId="{Binding Id}" Pages="{Binding Pages}"
@@ -154,20 +164,34 @@
       </DataTemplate.Triggers>
     </DataTemplate>
     <DataTemplate x:Key="TileTemplate">
-      <StackPanel>
-        <local:BookCoverFrame CornerRadius="8" Background="{Binding PaletteBrush}" Effect="{DynamicResource ThumbShadow}" ClipToBounds="True">
+      <Grid ToolTip="{Binding ShelfLabel}" Cursor="Hand" Background="Transparent">
+        <Grid.RowDefinitions><RowDefinition Height="189"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border CornerRadius="7" Background="{DynamicResource Surface}" Effect="{DynamicResource ThumbShadow}" IsHitTestVisible="False" />
+        <local:BookCoverFrame CornerRadius="7" Background="{Binding PaletteBrush}" ClipToBounds="True">
           <Grid>
-            <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" />
-            <Image Stretch="UniformToFill" Loaded="LoadThumbnail" DataContextChanged="ThumbnailChanged" Unloaded="UnloadThumbnail" IsHitTestVisible="False" />
-            <Ellipse Style="{StaticResource StatusDot}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="9" ToolTip="{Binding StatusLabel}" />
+            <StackPanel VerticalAlignment="Center" Margin="10,0">
+              <Border Width="26" Height="2" Background="#BBF5DBA9" Margin="0,0,0,10" />
+              <TextBlock Text="{Binding Title}" FontFamily="Georgia" FontSize="15" FontWeight="Bold" Foreground="White" MaxHeight="91" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" TextAlignment="Center" />
+              <Border Width="26" Height="2" Background="#BBF5DBA9" Margin="0,10,0,0" />
+            </StackPanel>
+            <Image x:Name="GalleryCover" SnapsToDevicePixels="True" Stretch="UniformToFill" Loaded="LoadThumbnail" DataContextChanged="ThumbnailChanged" Unloaded="UnloadThumbnail" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality" />
+            <Ellipse Style="{StaticResource StatusDot}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8" ToolTip="{Binding StatusLabel}" />
           </Grid>
         </local:BookCoverFrame>
-        <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" Margin="0,8,0,0" FontWeight="SemiBold" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-        <TextBlock Text="{Binding Authors}" Foreground="{DynamicResource Quiet}" FontSize="12" Margin="0,1,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-      </StackPanel>
+        <Border x:Name="Outline" CornerRadius="7" BorderThickness="2" IsHitTestVisible="False" />
+        <StackPanel Grid.Row="1" Margin="1,6,1,0">
+          <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" FontSize="13" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Authors}" Foreground="{DynamicResource Quiet}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+        </StackPanel>
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+          <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Accent}" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
     </DataTemplate>
     <DataTemplate x:Key="FactTemplate">
-      <Border Style="{StaticResource InsetPanel}" Background="{DynamicResource Bg}" CornerRadius="8" Padding="12,8" MinWidth="150" Margin="0,0,8,8">
+      <Border Style="{StaticResource InsetPanel}" Background="{DynamicResource Bg}" CornerRadius="{StaticResource ControlRadius}" Padding="12,8" MinWidth="150" Margin="0,0,8,8">
         <StackPanel VerticalAlignment="Center">
           <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Quiet}" FontSize="11.5" />
           <TextBlock Text="{Binding Value}" Margin="0,3,0,0" FontWeight="Medium" TextWrapping="Wrap" />
@@ -249,12 +273,12 @@
       </Border>
     </Grid>
     </Border>
-    <Grid Grid.Row="2" SizeChanged="CollectionLayoutChanged">
+    <Grid x:Name="CollectionArea" Grid.Row="2" SizeChanged="CollectionLayoutChanged">
       <Grid.ColumnDefinitions><ColumnDefinition x:Name="LeftCol" Width="360" MinWidth="260" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" MinWidth="350" /></Grid.ColumnDefinitions>
        <Border x:Name="CollectionBackdrop" Style="{StaticResource PanelBackdrop}" />
         <Border x:Name="CollectionPane" Style="{StaticResource PanelFace}" ClipToBounds="True" AllowDrop="True" PreviewDragOver="FileDragOver" PreviewDrop="FileDrop">
         <DockPanel>
-           <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,10">
+           <Border x:Name="CollectionHeader" DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,10">
              <Grid>
                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                <StackPanel VerticalAlignment="Center">
@@ -276,10 +300,95 @@
               </WrapPanel>
             </StackPanel>
           </Border>
-           <Grid>
+          <Border x:Name="ShelfTools" DockPanel.Dock="Bottom" Visibility="Collapsed" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8,6">
+            <DockPanel LastChildFill="False">
+              <Button DockPanel.Dock="Left" x:Name="GpuPreview" Visibility="{Binding Visibility, ElementName=DisplayButton}" Content="Полка 3D · F8" Style="{StaticResource OpenLink}" Click="CompareShelf" Margin="0,0,14,0" />
+              <Button x:Name="DisplayButton" Content="Витрина" Click="ShowDisplay" ToolTip="На весь экран · F11, выход · Esc" Style="{StaticResource OpenLink}" />
+              <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="3" UseLayoutRounding="True">
+                <Grid Height="28">
+                  <Grid.Resources>
+                    <Style x:Key="ZoomAction" TargetType="Button">
+                      <Setter Property="Width" Value="28" />
+                      <Setter Property="Height" Value="28" />
+                      <Setter Property="MinWidth" Value="0" />
+                      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                      <Setter Property="Cursor" Value="Hand" />
+                      <Setter Property="Background" Value="Transparent" />
+                      <Setter Property="Template">
+                        <Setter.Value>
+                          <ControlTemplate TargetType="Button">
+                            <Border x:Name="Back" Background="{TemplateBinding Background}" CornerRadius="7">
+                              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource AccentSoft}" /></Trigger>
+                              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Back" Property="Opacity" Value="0.7" /></Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Setter.Value>
+                      </Setter>
+                    </Style>
+                    <ControlTemplate x:Key="ZoomRail" TargetType="RepeatButton">
+                      <Grid Background="Transparent">
+                        <Border Height="4" Margin="0" Background="{TemplateBinding Background}" CornerRadius="2,0,0,2" />
+                      </Grid>
+                    </ControlTemplate>
+                  </Grid.Resources>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="28"/><ColumnDefinition Width="112"/><ColumnDefinition Width="28"/><ColumnDefinition Width="9"/><ColumnDefinition Width="52"/>
+                  </Grid.ColumnDefinitions>
+                  <Button Style="{StaticResource ZoomAction}" Click="SmallerBooks" AutomationProperties.Name="Уменьшить" ToolTip="Уменьшить">
+                    <Path Width="12" Height="12" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M1,6 H11" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                  </Button>
+                  <Slider Grid.Column="1" x:Name="ShelfScale" AutomationProperties.Name="Масштаб книг" Margin="0" Padding="0" Height="28" MinWidth="0" VerticalAlignment="Center" Minimum="0.5" Maximum="1.5" Value="1"
+                          IsMoveToPointEnabled="True" SmallChange="0.01" LargeChange="0.05" ToolTip="Масштаб · Ctrl + колесо мыши">
+                    <Slider.Template>
+                      <ControlTemplate TargetType="Slider">
+                        <Grid Background="Transparent">
+                          <Border Height="4" Background="{DynamicResource Line}" CornerRadius="2" Margin="0" />
+                          <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                              <RepeatButton Template="{StaticResource ZoomRail}" Focusable="False" Background="{DynamicResource Accent}" Command="Slider.DecreaseLarge" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                              <Thumb Width="16" Cursor="Hand" Focusable="False">
+                                <Thumb.Template>
+                                  <ControlTemplate TargetType="Thumb">
+                                    <Grid Background="Transparent">
+                                      <Border Width="8" Height="4" HorizontalAlignment="Left" Background="{DynamicResource Accent}" />
+                                      <Ellipse x:Name="Knob" Width="14" Height="14" Fill="{DynamicResource Accent}" Stroke="{DynamicResource Bg}" StrokeThickness="1" />
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Knob" Property="StrokeThickness" Value="0" /></Trigger>
+                                    </ControlTemplate.Triggers>
+                                  </ControlTemplate>
+                                </Thumb.Template>
+                              </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                              <RepeatButton Template="{StaticResource ZoomRail}" Focusable="False" Background="Transparent" Command="Slider.IncreaseLarge" />
+                            </Track.IncreaseRepeatButton>
+                          </Track>
+                        </Grid>
+                      </ControlTemplate>
+                    </Slider.Template>
+                  </Slider>
+                  <Button Grid.Column="2" Style="{StaticResource ZoomAction}" Click="LargerBooks" AutomationProperties.Name="Увеличить" ToolTip="Увеличить">
+                    <Path Width="12" Height="12" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M1,6 H11 M6,1 V11" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                  </Button>
+                  <Border Grid.Column="3" Width="1" Height="16" Background="{DynamicResource Line}" />
+                  <Button Grid.Column="4" Style="{StaticResource ZoomAction}" Width="52" Click="ResetScale" ToolTip="Вернуть 100%" AutomationProperties.Name="Вернуть масштаб 100%">
+                    <TextBlock Text="{Binding Value, ElementName=ShelfScale, StringFormat={}{0:0%}}" FontFamily="Segoe UI" FontSize="12" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                  </Button>
+                </Grid>
+              </Border>
+            </DockPanel>
+          </Border>
+           <Grid ClipToBounds="True">
             <ListBox x:Name="BookList" Background="{DynamicResource Clear}" BorderThickness="0" SelectionChanged="SelectionChanged" MouseDoubleClick="BookDoubleClick" PreviewMouseLeftButtonDown="ShelfBookPress" PreviewMouseLeftButtonUp="ShelfBookClick" PreviewKeyDown="ShelfBookKey" HorizontalContentAlignment="Stretch"
                    AutomationProperties.Name="Список книг" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
                    ItemTemplate="{StaticResource RowTemplate}" ItemContainerStyle="{StaticResource RowContainer}">
+
            </ListBox>
            <StackPanel x:Name="ShelfEmpty" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
              <TextBlock x:Name="ShelfEmptyTitle" FontWeight="SemiBold" FontSize="17" HorizontalAlignment="Center" />
@@ -313,10 +422,12 @@
               <Button x:Name="ResetFiltersButton" Content="Сбросить фильтры" Click="ResetFilters" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed" />
             </StackPanel>
           </Grid>
-          <ScrollViewer x:Name="Card" Padding="28,24" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-            <StackPanel>
-              <DockPanel LastChildFill="True">
-                 <local:RoundedCoverBorder DockPanel.Dock="Left" Width="150" Height="216" Background="{DynamicResource CoverFill}" Effect="{DynamicResource CoverShadow}" VerticalAlignment="Top" Margin="0,0,22,0">
+          <ScrollViewer x:Name="Card" Padding="22,20" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <StackPanel MaxWidth="940">
+              <DockPanel LastChildFill="True" SizeChanged="CardHeaderResized">
+                 <Grid x:Name="CoverSlot" DockPanel.Dock="Left" Width="156" Height="234" VerticalAlignment="Top" Margin="0,0,24,0">
+                   <Border Background="{DynamicResource CoverFill}" CornerRadius="{StaticResource ControlRadius}" Effect="{DynamicResource CoverShadow}" IsHitTestVisible="False" />
+                   <local:RoundedCoverBorder Background="{DynamicResource CoverFill}">
                   <Grid>
                     <TextBlock x:Name="CoverTitle" Foreground="{DynamicResource CoverInk}" FontSize="13.5" FontWeight="SemiBold" TextAlignment="Center" VerticalAlignment="Center" LineHeight="18" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Margin="10" />
                     <Button x:Name="CardCoverButton" Visibility="Collapsed" Click="OpenCoverPreview" FocusVisualStyle="{x:Null}"
@@ -337,10 +448,11 @@
                           <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource Accent}" /></Trigger>
                         </ControlTemplate.Triggers>
                       </ControlTemplate></Button.Template>
-                      <Image x:Name="CardCover" Stretch="UniformToFill" />
+                      <Image x:Name="CardCover" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                     </Button>
                   </Grid>
-                 </local:RoundedCoverBorder>
+                   </local:RoundedCoverBorder>
+                 </Grid>
                 <StackPanel VerticalAlignment="Top">
                   <Border Style="{StaticResource StatusPill}" HorizontalAlignment="Left">
                     <StackPanel Orientation="Horizontal">
@@ -348,8 +460,8 @@
                       <TextBlock x:Name="CardStatus" Style="{StaticResource StatusPillText}" />
                     </StackPanel>
                   </Border>
-                  <TextBlock x:Name="CardTitle" FontSize="26" FontWeight="SemiBold" Margin="0,8,0,2" LineHeight="31" TextWrapping="Wrap" />
-                   <TextBlock x:Name="CardAuthors" Foreground="{DynamicResource Quiet}" FontSize="15" TextWrapping="Wrap" />
+                  <TextBlock x:Name="CardTitle" FontSize="25" FontWeight="SemiBold" Margin="0,10,0,4" LineHeight="31" TextWrapping="Wrap" />
+                   <TextBlock x:Name="CardAuthors" Foreground="{DynamicResource Quiet}" FontSize="16" TextWrapping="Wrap" />
                    <ItemsControl x:Name="SourceLabels" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Источники книги">
                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                      <ItemsControl.ItemTemplate><DataTemplate>
@@ -386,37 +498,42 @@
                          <TextBlock Text="Открыть на Литрес" VerticalAlignment="Center" />
                        </StackPanel>
                      </Button>
-                     <Button Style="{StaticResource DangerButton}" Click="DeleteBook" Margin="0,0,0,6">
-                      <StackPanel Orientation="Horizontal">
-                        <Path Data="M6,19 C6,20.1 6.9,21 8,21 L16,21 C17.1,21 18,20.1 18,19 L18,7 L6,7 L6,19 Z M19,4 L15.5,4 L14.5,3 L9.5,3 L8.5,4 L5,4 L5,6 L19,6 L19,4 Z"
-                              Fill="{DynamicResource Danger}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" SnapsToDevicePixels="True" />
-                        <TextBlock Text="Удалить" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
+
                   </WrapPanel>
                 </StackPanel>
               </DockPanel>
+              <Border Height="1" Background="{DynamicResource Line}" Margin="0,18,0,0" />
+               <StackPanel x:Name="DescriptionSection" Margin="0,24,0,0">
+                 <TextBlock Text="О книге" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Ink}" Margin="0,0,0,10" />
+                 <TextBlock x:Name="DescriptionText" Foreground="{DynamicResource Ink}" FontSize="14" TextWrapping="Wrap" LineHeight="23" MaxWidth="720" HorizontalAlignment="Left" />
+               </StackPanel>
               <StackPanel x:Name="EditionSection" Margin="0,24,0,0">
-                <TextBlock Text="СВЕДЕНИЯ ОБ ИЗДАНИИ" Style="{StaticResource Section}" Margin="0,0,0,10" />
+                <TextBlock Text="Об издании" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Ink}" Margin="0,0,0,10" />
                 <ItemsControl x:Name="Facts" ItemTemplate="{StaticResource FactTemplate}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 </ItemsControl>
               </StackPanel>
                <StackPanel Margin="0,24,0,0">
-                 <TextBlock Text="ФАЙЛЫ И ПАПКИ" Style="{StaticResource Section}" Margin="0,0,0,10" />
-                 <TextBlock x:Name="NoAttachments" Text="Прикрепите файл или папку с аудиоглавами. Файл можно перетащить прямо на карточку." Style="{StaticResource SupportingText}" Margin="0,0,0,8" />
+                 <TextBlock Text="Файлы и папки" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Ink}" Margin="0,0,0,10" />
+                 <TextBlock x:Name="NoAttachments" Text="Перетащите сюда файл книги или папку с аудиоглавами." Style="{StaticResource SupportingText}" Margin="0,0,0,8" />
                  <ItemsControl x:Name="Attachments" ItemTemplate="{StaticResource FileTemplate}" MaxWidth="560" HorizontalAlignment="Left" />
                  <Button x:Name="ManageAttachmentsButton" Content="Добавить вложения…" Click="ManageAttachments" HorizontalAlignment="Left" />
                </StackPanel>
-               <StackPanel x:Name="DescriptionSection" Margin="0,24,0,0">
-                 <TextBlock Text="ОПИСАНИЕ" Style="{StaticResource Section}" Margin="0,0,0,10" />
-                 <TextBlock x:Name="DescriptionText" Opacity="0.85" TextWrapping="Wrap" LineHeight="21" MaxWidth="620" HorizontalAlignment="Left" />
-               </StackPanel>
+
                <TextBlock x:Name="CardShelves" Style="{StaticResource SupportingText}" Margin="0,16,0,0" />
                <StackPanel x:Name="NotesSection" Margin="0,24,0,0">
-                <TextBlock Text="ЗАМЕТКИ" Style="{StaticResource Section}" Margin="0,0,0,10" />
-                <TextBlock x:Name="NotesText" TextWrapping="Wrap" LineHeight="20" />
+                <TextBlock Text="Мои заметки" FontWeight="SemiBold" FontSize="16" Foreground="{DynamicResource Ink}" Margin="0,0,0,10" />
+                <Border Background="{DynamicResource AccentSoft}" CornerRadius="{StaticResource ControlRadius}" Padding="14,10"><TextBlock x:Name="NotesText" TextWrapping="Wrap" LineHeight="21" /></Border>
               </StackPanel>
+              <Border Margin="0,24,0,0" Padding="0,14,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+                <Button Style="{StaticResource DangerButton}" Click="DeleteBook" HorizontalAlignment="Right" AutomationProperties.Name="Удалить книгу">
+                      <StackPanel Orientation="Horizontal">
+                        <Path Data="M6,19 C6,20.1 6.9,21 8,21 L16,21 C17.1,21 18,20.1 18,19 L18,7 L6,7 L6,19 Z M19,4 L15.5,4 L14.5,3 L9.5,3 L8.5,4 L5,4 L5,6 L19,6 L19,4 Z"
+                              Fill="{DynamicResource Danger}" Width="12" Height="12" Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" SnapsToDevicePixels="True" />
+                        <TextBlock Text="Удалить книгу" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+              </Border>
             </StackPanel>
           </ScrollViewer>
          </Grid>
@@ -424,6 +541,6 @@
        </Border>
      </Grid>
      <Canvas x:Name="ShelfZoomLayer" Grid.RowSpan="3" Panel.ZIndex="20" Visibility="Collapsed" Background="Transparent" Focusable="True"
-             PreviewMouseLeftButtonDown="DismissShelfZoom" PreviewMouseWheel="ShelfZoomWheel" SizeChanged="ShelfZoomResized" ClipToBounds="True" />
+             PreviewMouseLeftButtonDown="DismissShelfZoom" PreviewMouseLeftButtonUp="EndOrbit" LostMouseCapture="LostOrbitCapture" PreviewMouseWheel="ShelfZoomWheel" SizeChanged="ShelfZoomResized" ClipToBounds="True" />
    </Grid>
 </Window>

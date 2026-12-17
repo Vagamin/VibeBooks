@@ -65,6 +65,8 @@ internal static class Program
             {
                 File.WriteAllText(Path.Combine(temp, "settings.json"), $"{{\"theme\":\"{theme.ToLowerInvariant()}\"}}");
                 var window = new MainWindow(catalog, Array.Empty<IMetadataSource>(), temp, autoCheckUpdates: false);
+                // The injected pointer coordinates below target the WPF fallback, not the native WebView.
+                typeof(MainWindow).GetField("useGpuShelf", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(window, false);
                 window.Width = 1180;
                 window.Height = 720;
                 window.Show();
@@ -163,6 +165,22 @@ internal static class Program
                 Console.WriteLine($"{theme}: tilt {leftPose} -> {rightPose}");
                 if (SystemParameters.ClientAreaAnimation)
                     Check(leftPose.ViewingYaw > rightPose.ViewingYaw && leftPose.ViewingPitch > rightPose.ViewingPitch, "mouse controls both axes");
+                var meshView = Descendants(volume).OfType<System.Windows.Controls.Viewport3D>().Single();
+                var rotate = typeof(ShelfBook).GetMethod("Orbit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+                foreach (double factor in new[] { .65, 1.8, 1.0 })
+                {
+                    Call("SetInspectionScale", factor);
+                    foreach (double angle in new[] { 3d, 89d, 179d, 271d, 359d })
+                    {
+                        rotate.Invoke(volume, new object?[] { new Vector(angle, angle * .3) });
+                        Pump(window);
+                        Check(meshView.Clip == null, "free rotation has no front-only clipping");
+                        Check(meshView.CacheMode is BitmapCache { RenderAtScale: > 1 }, "supersampling active during rotation");
+                        Check(Descendants(volume).OfType<System.Windows.Controls.Grid>().Any(g => g.Effect is System.Windows.Media.Effects.ShaderEffect), "inspection filter active");
+                    }
+                }
+                rotate.Invoke(volume, new object?[] { null });
+                Console.WriteLine($"PASS {theme}: inspection filter, supersampling and free rotation at three zoom levels");
                 if (output != null)
                 {
                     Call("AimShelfZoom", new Point(0, layer.ActualHeight));
